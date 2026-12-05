@@ -1,0 +1,16 @@
+  //=========================================================
+  // SCHED_COMBINE_TOSS_GRENADE_AT_COVER
+  //
+  //	 throw grenade at player's hiding spot.
+  //=========================================================
+  DEFINE_SCHEDULE
+  (
+  SCHED_COMBINE_TOSS_GRENADE_AT_COVER,
+
+  "	Tasks"
+  "		TASK_PLAY_SEQUENCE					ACTIVITY:ACT_RANGE_ATTACK2"
+  "		TASK_SET_SCHEDULE					SCHEDULE:SCHED_TAKE_COVER_FROM_ENEMY"
+  ""
+  "	Interrupts"
+  )
+
