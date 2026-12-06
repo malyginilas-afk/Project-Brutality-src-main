@@ -54,21 +54,17 @@
 	
 			// ===== SOURCE ENGINE BASE CONTENT =====
 			// Add Episode 2 content
-			game				|all_source_engine_paths|ep2/ep2_english.vpk
-			game				|all_source_engine_paths|ep2/ep2_pak.vpk
+			game				|all_source_engine_paths|ep2/ep2_pak_dir.vpk
 			
 			// Add Episode 1 content
-			game				|all_source_engine_paths|episodic/ep1_english.vpk
-			game				|all_source_engine_paths|episodic/ep1_pak.vpk
+			game				|all_source_engine_paths|episodic/ep1_pak_dir.vpk
 			
 			// Add base Half-Life 2 content
-			game_lv				hl2/hl2_lv.vpk
-			game				|all_source_engine_paths|hl2/hl2_english.vpk
-			game				|all_source_engine_paths|hl2/hl2_pak.vpk
-			game				|all_source_engine_paths|hl2/hl2_textures.vpk
-			game				|all_source_engine_paths|hl2/hl2_sound_vo_english.vpk
-			game				|all_source_engine_paths|hl2/hl2_sound_misc.vpk
-			game				|all_source_engine_paths|hl2/hl2_misc.vpk
+			game				|all_source_engine_paths|hl2/hl2_textures_dir.vpk
+			game				|all_source_engine_paths|hl2/hl2_sound_vo_english_dir.vpk
+			game				|all_source_engine_paths|hl2/hl2_sound_misc_dir.vpk
+			game				|all_source_engine_paths|hl2/hl2_misc_dir.vpk
+			game				|all_source_engine_paths|hl2/hl2_pak_dir.vpk
 	  		
 	  		// Source test and Lost Coast for additional content
 	  		game				|all_source_engine_paths|sourcetest/sourcetest_pak.vpk
