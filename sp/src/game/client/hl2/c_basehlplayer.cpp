@@ -38,12 +38,22 @@ IMPLEMENT_CLIENTCLASS_DT(C_BaseHLPlayer, DT_HL2_Player, CHL2_Player)
 	RecvPropFloat( RECVINFO( m_flAnimRenderYaw ) ),
 	RecvPropFloat( RECVINFO( m_flAnimRenderZ ) ),
 #endif
+	// PROJECT BRUTALITY: Slow motion UI
+	RecvPropFloat( RECVINFO( m_flSlowMotionCharge ) ),
+	RecvPropBool( RECVINFO( m_bSlowMotionActive ) ),
 END_RECV_TABLE()
 
 BEGIN_PREDICTION_DATA( C_BaseHLPlayer )
 	DEFINE_PRED_TYPEDESCRIPTION( m_HL2Local, C_HL2PlayerLocalData ),
 	DEFINE_PRED_FIELD( m_fIsSprinting, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
 END_PREDICTION_DATA()
+
+#ifdef MAPBASE_VSCRIPT
+BEGIN_ENT_SCRIPTDESC_ROOT( C_BaseHLPlayer, "The HL2 player entity (client-side)." )
+	DEFINE_SCRIPTFUNC( GetSlowMotionCharge, "Returns current slow motion charge (0.0 to 5.0 seconds)." )
+	DEFINE_SCRIPTFUNC( IsSlowMotionActive, "Returns true if slow motion is currently active." )
+END_SCRIPTDESC();
+#endif
 
 // link to the correct class.
 #if !defined ( HL2MP ) && !defined ( PORTAL )
@@ -97,6 +107,17 @@ void C_BaseHLPlayer::OnDataChanged( DataUpdateType_t updateType )
 	if ( updateType == DATA_UPDATE_CREATED )
 	{
 		SetNextClientThink( CLIENT_THINK_ALWAYS );
+
+#ifdef MAPBASE_VSCRIPT
+		// PROJECT BRUTALITY: invalidate cached script instance so it's
+		// re-registered with C_BaseHLPlayer's descriptor, not C_BasePlayer's.
+		if ( m_hScriptInstance )
+		{
+			if ( g_pScriptVM )
+				g_pScriptVM->RemoveInstance( m_hScriptInstance );
+			m_hScriptInstance = NULL;
+		}
+#endif
 	}
 
 #ifdef SP_ANIM_STATE

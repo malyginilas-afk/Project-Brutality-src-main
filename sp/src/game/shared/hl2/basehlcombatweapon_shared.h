@@ -56,6 +56,8 @@ public:
 	// PROJECT BRUTALITY: virtual hooks for console-bound weapon actions
 	virtual void	CycleFireMode( void ) {}
 	virtual void	ToggleADS( void ) {}
+	virtual bool	IsADS( void ) const { return false; }
+	virtual void	ForceStopADS( void ) {}
 
 	// PROJECT BRUTALITY: Akimbo toggle hook
 	virtual void	ToggleAkimbo( void ) {}

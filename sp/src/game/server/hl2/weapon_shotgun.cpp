@@ -72,6 +72,8 @@ public:
 
 	// PROJECT BRUTALITY: ADS support
 	virtual void ToggleADS( void );
+	virtual bool IsADS( void ) const;
+	virtual void ForceStopADS( void );
 	CNetworkVar( bool, m_bIsAiming );
 	bool	IsAiming( void ) const { return m_bIsAiming.Get(); }
 	void	SetAiming( bool bAiming ) { m_bIsAiming.Set( bAiming ); }
@@ -86,6 +88,11 @@ public:
 	CNetworkVar( int, m_iAkimboClip );
 	int		GetAkimboClip( void ) const { return m_iAkimboClip.Get(); }
 	void	SetAkimboClip( int iClip ) { m_iAkimboClip.Set( iClip ); }
+
+	// Right gun's separate clip counts as ammo, otherwise the weapon gets blocked/holstered
+	virtual bool HasAmmo( void ) { return ( m_bAkimbo && m_iAkimboClip > 0 ) || BaseClass::HasAmmo(); }
+	virtual bool HasAnyAmmo( void ) { return ( m_bAkimbo && m_iAkimboClip > 0 ) || BaseClass::HasAnyAmmo(); }
+	virtual bool HasPrimaryAmmo( void ) { return ( m_bAkimbo && m_iAkimboClip > 0 ) || BaseClass::HasPrimaryAmmo(); }
 
 	bool StartReload( void );
 	bool Reload( void );
@@ -400,19 +407,11 @@ bool CWeaponShotgun::StartReload( void )
 	if ( pOwner == NULL )
 		return false;
 
-	// При акимбо перезарядка возможна если есть патроны в резерве ИЛИ в правой пушке
-	if ( m_bAkimbo )
-	{
-		if ( pOwner->GetAmmoCount(m_iPrimaryAmmoType) <= 0 && m_iAkimboClip <= 0 )
-			return false;
-	}
-	else
-	{
-		if (pOwner->GetAmmoCount(m_iPrimaryAmmoType) <= 0)
-			return false;
-	}
+	// Akimbo: reload only makes sense with reserve ammo (right clip is not a reload source)
+	if (pOwner->GetAmmoCount(m_iPrimaryAmmoType) <= 0)
+		return false;
 
-	if (m_iClip1 >= GetMaxClip1())
+	if (m_iClip1 >= GetMaxClip1() && ( !m_bAkimbo || m_iAkimboClip >= GetMaxClip1() ))
 		return false;
 
 	// If shotgun totally emptied then a pump animation is needed
@@ -425,13 +424,9 @@ bool CWeaponShotgun::StartReload( void )
 		m_bNeedPump = true;
 	}
 
-	// При акимбо разрешаем перезарядку даже с пустым резервом, если есть патроны в правой пушке
-	if ( m_bAkimbo && pOwner->GetAmmoCount(m_iPrimaryAmmoType) <= 0 && m_iAkimboClip <= 0 )
-		return false;
-
 	int j = MIN(1, pOwner->GetAmmoCount(m_iPrimaryAmmoType));
 
-	if (j <= 0 && !m_bAkimbo)
+	if (j <= 0)
 		return false;
 
 	SendWeaponAnim( ACT_SHOTGUN_RELOAD_START );
@@ -471,18 +466,10 @@ bool CWeaponShotgun::Reload( void )
 	if ( pOwner == NULL )
 		return false;
 
-	if ( m_bAkimbo )
-	{
-		if ( pOwner->GetAmmoCount(m_iPrimaryAmmoType) <= 0 && m_iAkimboClip <= 0 )
-			return false;
-	}
-	else
-	{
-		if (pOwner->GetAmmoCount(m_iPrimaryAmmoType) <= 0)
-			return false;
-	}
+	if (pOwner->GetAmmoCount(m_iPrimaryAmmoType) <= 0)
+		return false;
 
-	if (m_iClip1 >= GetMaxClip1())
+	if (m_iClip1 >= GetMaxClip1() && ( !m_bAkimbo || m_iAkimboClip >= GetMaxClip1() ))
 		return false;
 
 	FillClip();
@@ -664,13 +651,13 @@ void CWeaponShotgun::PrimaryAttack( void )
 		m_flNextPrimaryAttack = gpGlobals->curtime + SequenceDuration();
 
 		// Если левая пушка пуста, тратим патрон из правой
-		if ( m_iClip1 > 0 )
+		if ( m_iAkimboClip > 0 )
 		{
-			m_iClip1--;
+			m_iAkimboClip--;
 		}
 		else
 		{
-			m_iAkimboClip--;
+			m_iClip1--;
 		}
 
 		m_iPrimaryAttacks++;
@@ -758,7 +745,7 @@ void CWeaponShotgun::SecondaryAttack( void )
 	// PROJECT BRUTALITY: Akimbo - Mouse2 fires right weapon
 	if ( m_bAkimbo )
 	{
-		if ( m_iAkimboClip <= 0 )
+		if ( m_iClip1 <= 0 )
 		{
 			// PROJECT BRUTALITY: Refill right-gun clip from reserve ammo
 			int iAmmoType = ( m_iSecondaryAmmoType.Get() >= 0 ) ? m_iSecondaryAmmoType.Get() : m_iPrimaryAmmoType.Get();
@@ -766,7 +753,7 @@ void CWeaponShotgun::SecondaryAttack( void )
 			if ( reserve > 0 )
 			{
 				int iRefill = MIN( reserve, GetMaxClip1() );
-				m_iAkimboClip.Set( iRefill );
+				m_iClip1.Set( iRefill );
 				pPlayer->RemoveAmmo( iRefill, iAmmoType );
 			}
 			else
@@ -782,7 +769,7 @@ void CWeaponShotgun::SecondaryAttack( void )
 		SendWeaponAnim( ACT_VM_SECONDARYATTACK );
 		pPlayer->SetAnimation( PLAYER_ATTACK1 );
 		m_flNextSecondaryAttack = gpGlobals->curtime + 0.5f;
-		m_iAkimboClip -= 1;
+		m_iClip1 -= 1;
 		m_iSecondaryAttacks++;
 		gamestats->Event_WeaponFired( pPlayer, false, GetClassname() );
 
@@ -1066,6 +1053,27 @@ void CWeaponShotgun::ToggleADS( void )
 	{
 		if ( pPlayer->SetFOV( this, 20, 0.1f ) )
 			m_bIsAiming.Set( true );
+	}
+}
+
+//-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: Force stop ADS
+//-----------------------------------------------------------------------------
+bool CWeaponShotgun::IsADS( void ) const
+{
+	return m_bIsAiming.Get();
+}
+
+void CWeaponShotgun::ForceStopADS( void )
+{
+	if ( m_bIsAiming.Get() )
+	{
+		CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
+		if ( pPlayer )
+		{
+			pPlayer->SetFOV( this, 0, 0.0f );
+			m_bIsAiming.Set( false );
+		}
 	}
 }
 

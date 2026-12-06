@@ -1,5 +1,16 @@
 "Resource/HudLayout.res"
 {
+	HudSlowMo [$WIN32]
+	{
+		"fieldName"		"HudSlowMo"
+		"xpos"	"0"
+		"ypos"	"0"
+		"wide"	"640"
+		"tall"	"480"
+		"visible" "1"
+		"enabled" "1"
+	}
+
 	HudHealth [$WIN32]
 	{
 		"fieldName"		"HudHealth"
@@ -92,19 +103,19 @@
 	HudFireMode	[$WIN32]
 	{
 		"fieldName" "HudFireMode"
-		"xpos"	"r290"
-		"ypos"	"432"
-		"wide"	"140"
-		"tall"  "36"
+		"xpos"	"r150"
+		"ypos"	"410"
+		"wide"	"136"
+		"tall"  "20"
 		"visible" "1"
 		"enabled" "1"
 
-		"PaintBackgroundType"	"2"
+		"PaintBackgroundType"	"0"
 
-		"TextFont"	"HudHintTextLarge"
+		"TextFont"	"HudNumbersSmall"
 
 		"text_xpos" "8"
-		"text_ypos" "20"
+		"text_ypos" "4"
 		"digit_xpos" "44"
 		"digit_ypos" "2"
 	}

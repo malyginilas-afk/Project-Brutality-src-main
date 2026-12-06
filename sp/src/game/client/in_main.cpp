@@ -1630,6 +1630,12 @@ static ConCommand startgrenade2( "+grenade2", IN_Grenade2Down );
 static ConCommand startattack3("+attack3", IN_Attack3Down);
 static ConCommand endattack3("-attack3", IN_Attack3Up);
 
+// PROJECT BRUTALITY: Slow motion command forwarding
+void IN_SlowMotionDown( const CCommand &args ) { engine->ServerCmd( "+pb_slowmo\n" ); }
+void IN_SlowMotionUp( const CCommand &args ) { engine->ServerCmd( "-pb_slowmo\n" ); }
+static ConCommand startslow( "+pb_slowmo", IN_SlowMotionDown );
+static ConCommand endslow( "-pb_slowmo", IN_SlowMotionUp );
+
 #ifdef TF_CLIENT_DLL
 static ConCommand toggle_duck( "toggle_duck", IN_DuckToggle );
 #endif

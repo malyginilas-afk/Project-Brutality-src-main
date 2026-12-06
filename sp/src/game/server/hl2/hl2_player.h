@@ -334,6 +334,14 @@ public:
 	
 	void  HandleSpeedChanges( void );
 
+	// PROJECT BRUTALITY: Kick attack
+	void PerformKick();
+	
+	// PROJECT BRUTALITY: Slide attack
+	void PerformSlide();
+	void StopSlide();
+	bool IsSliding() const { return m_bIsSliding; }
+
 	void SetControlClass( Class_T controlClass ) { m_nControlClass = controlClass; }
 	
 	void StartWaterDeathSounds( void );
@@ -368,6 +376,14 @@ public:
 	void RefreshProtagonistData();
 	void RefreshProtagonistWeaponData( CBaseCombatWeapon *pWeapon );
 #endif
+
+	// PROJECT BRUTALITY: F.E.A.R-style slow motion system
+	void				UpdateSlowMotion();
+	void				ActivateSlowMotion();
+	void				DeactivateSlowMotion();
+	bool				CanUseSlowMotion() const { return IsSuitEquipped() && m_flSlowMotionCharge > 0.1f; }
+	float				GetSlowMotionCharge() const { return m_flSlowMotionCharge; }
+	bool				IsSlowMotionActive() const { return m_bSlowMotionActive; }
 
 	CSoundPatch *m_sndLeeches;
 	CSoundPatch *m_sndWaterSplashes;
@@ -439,6 +455,21 @@ private:
 	int					m_iArmorReductionFrom;
 
 	float				m_flTimeUseSuspended;
+
+	// PROJECT BRUTALITY: F.E.A.R-style slow motion
+	CNetworkVar( float, m_flSlowMotionCharge );	// Current charge (0.0-5.0), networked for HUD
+	CNetworkVar( bool, m_bSlowMotionActive );	// Is slow-mo active, networked for HUD
+	float				m_flSlowMotionTargetScale;
+	float				m_flSlowMotionCurrentScale;
+
+	// PROJECT BRUTALITY: Kick attack
+	float				m_flNextKickTime;
+
+	// PROJECT BRUTALITY: Slide attack
+	bool				m_bIsSliding;
+	float				m_flSlideStartTime;
+	Vector				m_vecSlideDirection;
+	float				m_flNextSlideTime;
 
 	CSimpleSimTimer		m_LowerWeaponTimer;
 	CSimpleSimTimer		m_AutoaimTimer;

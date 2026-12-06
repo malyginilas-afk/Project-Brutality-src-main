@@ -1,0 +1,15 @@
+"lang"
+{
+"Language" "English"
+"Tokens"
+{
+	// Project Brutality - New Mechanics
+	"ProjectBrutality_Title"					"PROJECT BRUTALITY"
+	"ProjectBrutality_Kick"						"Kick Attack"
+	"ProjectBrutality_SlideOrDuck"				"Slide / Duck"
+	"ProjectBrutality_ToggleADS"				"Toggle ADS"
+	"ProjectBrutality_CycleFireMode"			"Cycle Fire Mode"
+	"ProjectBrutality_ToggleAkimbo"				"Toggle Akimbo"
+	"ProjectBrutality_ToggleSlowmo"				"Toggle Slow Motion"
+}
+}

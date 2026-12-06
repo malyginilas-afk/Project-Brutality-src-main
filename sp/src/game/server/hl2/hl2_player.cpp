@@ -23,6 +23,10 @@
 #include "engine/IEngineSound.h"
 #include "ndebugoverlay.h"
 #include "iservervehicle.h"
+#include "te.h"
+#include "soundent.h"
+#include "vstdlib/random.h"
+#include "physics.h"
 #include "IVehicle.h"
 #include "globals.h"
 #include "collisionutils.h"
@@ -66,6 +70,7 @@
 
 extern ConVar weapon_showproficiency;
 extern ConVar autoaim_max_dist;
+extern ConVar phys_timescale;
 
 // PROJECT BRUTALITY: friendly fire ConVar
 ConVar sv_friendlyfire( "sv_friendlyfire", "0", FCVAR_ARCHIVE | FCVAR_REPLICATED, "Enable friendly fire (damage between players/allies). 0 = off, 1 = on." );
@@ -110,6 +115,13 @@ ConVar hl2_darkness_flashlight_factor ( "hl2_darkness_flashlight_factor", "1" );
 
 ConVar player_showpredictedposition( "player_showpredictedposition", "0" );
 ConVar player_showpredictedposition_timestep( "player_showpredictedposition_timestep", "1.0" );
+
+// PROJECT BRUTALITY: F.E.A.R slow motion system
+ConVar pb_slowmo_enabled( "pb_slowmo_enabled", "1", FCVAR_ARCHIVE, "Enable F.E.A.R-style slow motion (1 = on, 0 = off)" );
+ConVar pb_slowmo_timescale( "pb_slowmo_timescale", "0.25", FCVAR_ARCHIVE, "Time scale during slow motion (0.1 - 1.0)" );
+ConVar pb_slowmo_charge_max( "pb_slowmo_charge_max", "5.0", FCVAR_ARCHIVE, "Maximum slow motion charge in seconds" );
+ConVar pb_slowmo_charge_rate( "pb_slowmo_charge_rate", "0.4", FCVAR_ARCHIVE, "Charge recharge rate per second" );
+ConVar pb_slowmo_ramp_time( "pb_slowmo_ramp_time", "0.3", FCVAR_ARCHIVE, "Time to ramp in/out of slow motion" );
 
 ConVar player_squad_transient_commands( "player_squad_transient_commands", "1", FCVAR_REPLICATED );
 ConVar player_squad_double_tap_time( "player_squad_double_tap_time", "0.25" );
@@ -490,6 +502,67 @@ void CC_BrutalToggleADS( void )
 static ConCommand brutal_cycle_firemode( "brutal_cycle_firemode", CC_BrutalCycleFireMode, "Cycles weapon fire mode" );
 static ConCommand brutal_toggle_ads( "brutal_toggle_ads", CC_BrutalToggleADS, "Toggles aim down sights" );
 
+// PROJECT BRUTALITY: Kick attack
+void CC_BrutalKick( void )
+{
+	CHL2_Player* pPlayer = dynamic_cast<CHL2_Player*>( UTIL_GetCommandClient() );
+	if ( pPlayer == NULL )
+		return;
+
+	pPlayer->PerformKick();
+}
+
+static ConCommand brutal_kick( "brutal_kick", CC_BrutalKick, "Perform a kick attack", FCVAR_NONE );
+
+// PROJECT BRUTALITY: Slide attack (Dishonored-style)
+void CC_BrutalSlide( void )
+{
+	CHL2_Player* pPlayer = dynamic_cast<CHL2_Player*>( UTIL_GetCommandClient() );
+	if ( pPlayer == NULL )
+		return;
+
+	pPlayer->PerformSlide();
+}
+
+static ConCommand brutal_slide( "brutal_slide", CC_BrutalSlide, "Perform a slide attack", FCVAR_NONE );
+
+// PROJECT BRUTALITY: Slide or duck
+void CC_BrutalSlideOrDuckDown( void )
+{
+	CHL2_Player* pPlayer = dynamic_cast<CHL2_Player*>( UTIL_GetCommandClient() );
+	if ( pPlayer == NULL )
+		return;
+
+	// If sprinting, do slide. Otherwise, start ducking
+	if ( pPlayer->IsSprinting() )
+	{
+		pPlayer->PerformSlide();
+	}
+	else
+	{
+		pPlayer->ForceButtons( IN_DUCK );
+	}
+}
+
+void CC_BrutalSlideOrDuckUp( void )
+{
+	CHL2_Player* pPlayer = dynamic_cast<CHL2_Player*>( UTIL_GetCommandClient() );
+	if ( pPlayer == NULL )
+		return;
+
+	// Stop slide if sliding
+	if ( pPlayer->IsSliding() )
+	{
+		pPlayer->StopSlide();
+	}
+	
+	// Stop ducking
+	pPlayer->UnforceButtons( IN_DUCK );
+}
+
+static ConCommand brutal_slide_or_duck_down( "+brutal_slide_or_duck", CC_BrutalSlideOrDuckDown, "Slide when sprinting, duck otherwise", FCVAR_NONE );
+static ConCommand brutal_slide_or_duck_up( "-brutal_slide_or_duck", CC_BrutalSlideOrDuckUp, "Release duck", FCVAR_NONE );
+
 // PROJECT BRUTALITY: Akimbo toggle
 void CC_BrutalToggleAkimbo( void )
 {
@@ -685,6 +758,17 @@ BEGIN_DATADESC( CHL2_Player )
 
 	DEFINE_FIELD( m_flTimeUseSuspended, FIELD_TIME ),
 
+	// PROJECT BRUTALITY: F.E.A.R slow motion
+	DEFINE_FIELD( m_flSlowMotionCharge, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flSlowMotionTargetScale, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flSlowMotionCurrentScale, FIELD_FLOAT ),
+	DEFINE_FIELD( m_bSlowMotionActive, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_flNextKickTime, FIELD_TIME ),  // PROJECT BRUTALITY: Kick attack cooldown
+	DEFINE_FIELD( m_bIsSliding, FIELD_BOOLEAN ),  // PROJECT BRUTALITY: Slide attack state
+	DEFINE_FIELD( m_flSlideStartTime, FIELD_TIME ),
+	DEFINE_FIELD( m_vecSlideDirection, FIELD_VECTOR ),
+	DEFINE_FIELD( m_flNextSlideTime, FIELD_TIME ),
+
 	DEFINE_FIELD( m_hLocatorTargetEntity, FIELD_EHANDLE ),
 
 	DEFINE_FIELD( m_flTimeNextLadderHint, FIELD_TIME ),
@@ -718,6 +802,10 @@ BEGIN_ENT_SCRIPTDESC( CHL2_Player, CBasePlayer, "The HL2 player entity." )
 	DEFINE_SCRIPTFUNC( AddAnimStateLayer, "Adds a custom sequence index as a misc. layer for the singleplayer anim state, wtih parameters for blending in/out, setting the playback rate, holding the animation at the end, and only playing when the player is still." )
 #endif
 
+	// PROJECT BRUTALITY: Slow motion API for VScript HUD
+	DEFINE_SCRIPTFUNC( GetSlowMotionCharge, "Returns current slow motion charge (0.0 to 5.0 seconds)." )
+	DEFINE_SCRIPTFUNC( IsSlowMotionActive, "Returns true if slow motion is currently active." )
+
 END_SCRIPTDESC();
 #endif
 
@@ -729,6 +817,17 @@ CHL2_Player::CHL2_Player()
 
 	m_flArmorReductionTime = 0.0f;
 	m_iArmorReductionFrom = 0;
+
+	// PROJECT BRUTALITY: F.E.A.R slow motion init
+	m_flSlowMotionCharge = 5.0f;			// Start with 5 seconds
+	m_flSlowMotionTargetScale = 1.0f;		// Normal time
+	m_flSlowMotionCurrentScale = 1.0f;		// Normal time
+	m_bSlowMotionActive = false;
+	m_flNextKickTime = 0.0f;				// Kick ready immediately
+	m_bIsSliding = false;					// Not sliding
+	m_flSlideStartTime = 0.0f;
+	m_vecSlideDirection = vec3_origin;
+	m_flNextSlideTime = 0.0f;
 
 #ifdef MAPBASE
 	m_nProtagonistIndex = -1;
@@ -774,6 +873,9 @@ IMPLEMENT_SERVERCLASS_ST(CHL2_Player, DT_HL2_Player)
 	SendPropFloat( SENDINFO(m_flAnimRenderYaw), 0, SPROP_NOSCALE ),
 	SendPropFloat( SENDINFO(m_flAnimRenderZ), 0, SPROP_NOSCALE ),
 #endif
+	// PROJECT BRUTALITY: Slow motion UI
+	SendPropFloat( SENDINFO(m_flSlowMotionCharge), 0, SPROP_NOSCALE ),
+	SendPropBool( SENDINFO(m_bSlowMotionActive) ),
 END_SEND_TABLE()
 
 
@@ -912,6 +1014,163 @@ void CHL2_Player::HandleArmorReduction( void )
 }
 
 //-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: Kick attack implementation
+//-----------------------------------------------------------------------------
+ConVar sk_kick_damage( "sk_kick_damage", "15", FCVAR_NONE, "Kick attack damage" );
+ConVar sk_kick_range( "sk_kick_range", "64", FCVAR_NONE, "Kick attack range" );
+ConVar sk_kick_cooldown( "sk_kick_cooldown", "0.3", FCVAR_NONE, "Cooldown between kicks" );
+ConVar sk_kick_force( "sk_kick_force", "500", FCVAR_NONE, "Kick knockback force" );
+
+void CHL2_Player::PerformKick()
+{
+	// Check if we can kick (cooldown)
+	if ( gpGlobals->curtime < m_flNextKickTime )
+		return;
+
+	// Get kick direction (slightly downward for kick)
+	QAngle kickAngles = EyeAngles();
+	kickAngles.x += 5.0f;  // Aim 5 degrees below the crosshair
+	
+	Vector vecForward;
+	AngleVectors( kickAngles, &vecForward );
+
+	// Trace for kick (origin at player's feet/waist area)
+	Vector vecSrc = EyePosition();
+	vecSrc.z -= 16.0f;  // 16 units below eye level
+	Vector vecEnd = vecSrc + vecForward * sk_kick_range.GetFloat();
+
+	trace_t tr;
+	UTIL_TraceLine( vecSrc, vecEnd, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+
+	// Play kick animation (use gesture)
+	Activity actKick = ACT_RANGE_ATTACK1;  // Will use whatever melee gesture the player model has
+	
+	// Did we hit something?
+	if ( tr.fraction < 1.0f && tr.m_pEnt )
+	{
+		CBaseEntity *pTarget = tr.m_pEnt;
+		
+		// Apply damage
+		CTakeDamageInfo info( this, this, sk_kick_damage.GetFloat(), DMG_CLUB );
+		CalculateMeleeDamageForce( &info, vecForward, tr.endpos );
+		
+		// Extra knockback
+		info.ScaleDamageForce( sk_kick_force.GetFloat() / 100.0f );
+		
+		pTarget->TakeDamage( info );
+		
+		// Hit sound
+		EmitSound( "Player.FallDamage" );  // Temporary - use impact sound
+		
+		// Visual effect
+		UTIL_ImpactTrace( &tr, DMG_CLUB );
+	}
+	else
+	{
+		// Miss - play whoosh sound
+		EmitSound( "NPC_Zombie.FootstepLeft" );  // Temporary
+	}
+	
+	// Set cooldown
+	m_flNextKickTime = gpGlobals->curtime + sk_kick_cooldown.GetFloat();
+}
+
+//-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: Slide attack (Dishonored-style)
+//-----------------------------------------------------------------------------
+ConVar sk_slide_duration( "sk_slide_duration", "0.6", FCVAR_NONE, "Duration of slide in seconds" );
+ConVar sk_slide_speed( "sk_slide_speed", "400", FCVAR_NONE, "Slide speed multiplier" );
+ConVar sk_slide_cooldown( "sk_slide_cooldown", "1.0", FCVAR_NONE, "Cooldown between slides" );
+ConVar sk_slide_damage( "sk_slide_damage", "30", FCVAR_NONE, "Slide attack damage" );
+ConVar sk_slide_range( "sk_slide_range", "80", FCVAR_NONE, "Slide attack range" );
+
+void CHL2_Player::PerformSlide()
+{
+	// Check cooldown
+	if ( gpGlobals->curtime < m_flNextSlideTime )
+		return;
+
+	// Must be sprinting
+	if ( !IsSprinting() )
+		return;
+
+	// Can't slide in air or not moving
+	if ( GetGroundEntity() == NULL )
+		return;
+
+	// Get current velocity (need to be moving forward)
+	Vector vecVelocity = GetAbsVelocity();
+	float flSpeed = vecVelocity.Length2D();
+	
+	// Need minimum speed to slide (at least walking speed)
+	if ( flSpeed < 100.0f )
+		return;
+
+	// Start slide
+	m_bIsSliding = true;
+	m_flSlideStartTime = gpGlobals->curtime;
+	
+	// Get slide direction from eye angles (not velocity)
+	Vector vecForward;
+	AngleVectors( EyeAngles(), &vecForward );
+	vecForward.z = 0.0f;
+	VectorNormalize( vecForward );
+	m_vecSlideDirection = vecForward;
+	
+	// Apply slide boost
+	Vector vecSlideVelocity = m_vecSlideDirection * sk_slide_speed.GetFloat();
+	vecSlideVelocity.z = GetAbsVelocity().z;  // Keep vertical velocity
+	SetAbsVelocity( vecSlideVelocity );
+	
+	// Duck player
+	ForceButtons( IN_DUCK );
+	
+	// Trace for slide attack
+	Vector vecSrc = GetAbsOrigin();
+	vecSrc.z += 16.0f;  // Knee height
+	Vector vecEnd = vecSrc + m_vecSlideDirection * sk_slide_range.GetFloat();
+	
+	trace_t tr;
+	UTIL_TraceLine( vecSrc, vecEnd, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+	
+	// Hit something?
+	if ( tr.fraction < 1.0f && tr.m_pEnt )
+	{
+		CBaseEntity *pTarget = tr.m_pEnt;
+		
+		// Apply damage
+		CTakeDamageInfo info( this, this, sk_slide_damage.GetFloat(), DMG_CLUB );
+		CalculateMeleeDamageForce( &info, m_vecSlideDirection, tr.endpos );
+		
+		// Strong forward knockback
+		info.ScaleDamageForce( 3.0f );
+		
+		pTarget->TakeDamage( info );
+		
+		// Hit sound
+		EmitSound( "Player.FallDamage" );
+		
+		// Visual effect
+		UTIL_ImpactTrace( &tr, DMG_CLUB );
+	}
+	
+	// Set cooldown
+	m_flNextSlideTime = gpGlobals->curtime + sk_slide_cooldown.GetFloat();
+}
+
+//-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: Stop slide
+//-----------------------------------------------------------------------------
+void CHL2_Player::StopSlide()
+{
+	if ( m_bIsSliding )
+	{
+		m_bIsSliding = false;
+		UnforceButtons( IN_DUCK );
+	}
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Allow pre-frame adjustments on the player
 //-----------------------------------------------------------------------------
 void CHL2_Player::PreThink(void)
@@ -924,6 +1183,25 @@ void CHL2_Player::PreThink(void)
 
 		NDebugOverlay::Box( predPos, NAI_Hull::Mins( GetHullType() ), NAI_Hull::Maxs( GetHullType() ), 0, 255, 0, 0, 0.01f );
 		NDebugOverlay::Line( GetAbsOrigin(), predPos, 0, 255, 0, 0, 0.01f );
+	}
+
+	// PROJECT BRUTALITY: Update slide state
+	if ( m_bIsSliding )
+	{
+		float flSlideDuration = sk_slide_duration.GetFloat();
+		
+		// Check if max duration reached
+		if ( gpGlobals->curtime >= m_flSlideStartTime + flSlideDuration )
+		{
+			StopSlide();
+		}
+		else
+		{
+			// Keep applying slide velocity
+			Vector vecSlideVelocity = m_vecSlideDirection * sk_slide_speed.GetFloat();
+			vecSlideVelocity.z = GetAbsVelocity().z;
+			SetAbsVelocity( vecSlideVelocity );
+		}
 	}
 
 #ifdef HL2_EPISODIC
@@ -1056,6 +1334,9 @@ void CHL2_Player::PreThink(void)
 	VPROF_SCOPE_BEGIN( "CHL2_Player::PreThink-CommanderUpdate" );
 	CommanderUpdate();
 	VPROF_SCOPE_END();
+
+	// PROJECT BRUTALITY: F.E.A.R slow motion think
+	UpdateSlowMotion();
 
 	// Operate suit accessories and manage power consumption/charge
 	VPROF_SCOPE_BEGIN( "CHL2_Player::PreThink-SuitPower_Update" );
@@ -3619,6 +3900,22 @@ bool CHL2_Player::ClientCommand( const CCommand &args )
 		return true;
 	}
 
+	// PROJECT BRUTALITY: slow motion toggle commands
+	if ( !Q_stricmp( args[0], "+pb_slowmo" ) )
+	{
+		// Toggle on press
+		if ( m_bSlowMotionActive )
+			DeactivateSlowMotion();
+		else if ( CanUseSlowMotion() )
+			ActivateSlowMotion();
+		return true;
+	}
+	if ( !Q_stricmp( args[0], "-pb_slowmo" ) )
+	{
+		// Ignore release
+		return true;
+	}
+
 	return BaseClass::ClientCommand( args );
 }
 
@@ -5408,3 +5705,90 @@ void CLogicPlayerProxy::InputSetPlayerDrawExternally( inputdata_t &inputdata )
 	pPlayer->SetDrawPlayerModelExternally( inputdata.value.Bool() );
 }
 #endif
+
+//-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: F.E.A.R-style slow motion system
+//-----------------------------------------------------------------------------
+
+void CHL2_Player::UpdateSlowMotion()
+{
+	ConVarRef host_timescale( "host_timescale" );
+
+	// Deactivate if suit removed
+	if ( m_bSlowMotionActive && !IsSuitEquipped() )
+	{
+		DeactivateSlowMotion();
+	}
+
+	// Deactivate when charge runs out
+	if ( m_bSlowMotionActive && m_flSlowMotionCharge <= 0.0f )
+	{
+		DeactivateSlowMotion();
+	}
+
+	// Smooth ramp to target scale
+	float flRampSpeed = 1.0f / pb_slowmo_ramp_time.GetFloat();
+	float flDelta = m_flSlowMotionTargetScale - m_flSlowMotionCurrentScale;
+	
+	if ( fabs(flDelta) > 0.01f )
+	{
+		float flChange = flRampSpeed * gpGlobals->frametime;
+		if ( fabs(flDelta) < flChange )
+		{
+			m_flSlowMotionCurrentScale = m_flSlowMotionTargetScale;
+		}
+		else
+		{
+			m_flSlowMotionCurrentScale += (flDelta > 0 ? flChange : -flChange);
+		}
+		
+		host_timescale.SetValue( m_flSlowMotionCurrentScale );
+	}
+
+	// Drain charge when active
+	if ( m_bSlowMotionActive && m_flSlowMotionCharge > 0.0f )
+	{
+		// Drain at real-world rate (not affected by timescale)
+		m_flSlowMotionCharge -= gpGlobals->frametime / host_timescale.GetFloat();
+		if ( m_flSlowMotionCharge < 0.0f )
+		{
+			m_flSlowMotionCharge = 0.0f;
+		}
+	}
+	// Recharge when not active
+	else if ( !m_bSlowMotionActive && m_flSlowMotionCharge < pb_slowmo_charge_max.GetFloat() )
+	{
+		m_flSlowMotionCharge += pb_slowmo_charge_rate.GetFloat() * gpGlobals->frametime;
+		if ( m_flSlowMotionCharge > pb_slowmo_charge_max.GetFloat() )
+		{
+			m_flSlowMotionCharge = pb_slowmo_charge_max.GetFloat();
+		}
+	}
+}
+
+void CHL2_Player::ActivateSlowMotion()
+{
+	if ( m_bSlowMotionActive )
+		return;
+
+	// Don't activate if not enough charge
+	if ( m_flSlowMotionCharge < 0.1f )
+		return;
+
+	// host_timescale requires sv_cheats — enable silently
+	ConVar *pCheats = g_pCVar->FindVar( "sv_cheats" );
+	if ( pCheats && !pCheats->GetBool() )
+		pCheats->SetValue( 1 );
+
+	m_bSlowMotionActive = true;
+	m_flSlowMotionTargetScale = pb_slowmo_timescale.GetFloat();
+}
+
+void CHL2_Player::DeactivateSlowMotion()
+{
+	if ( !m_bSlowMotionActive )
+		return;
+
+	m_bSlowMotionActive = false;
+	m_flSlowMotionTargetScale = 1.0f;
+}

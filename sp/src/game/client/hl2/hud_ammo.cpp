@@ -336,6 +336,25 @@ void CHudAmmo::Paint( void )
 	BaseClass::Paint();
 
 #ifndef HL2MP
+	C_BaseCombatWeapon *wpn = GetActiveWeapon();
+	
+	// Draw "R" label when akimbo is active
+	if ( wpn && wpn->IsAkimbo() )
+	{
+		wchar_t wszLabel[] = L"R";
+		int nLabelWidth, nLabelHeight;
+		surface()->GetTextSize( m_hTextFont, wszLabel, nLabelWidth, nLabelHeight );
+		
+		// Position above main ammo digits
+		int x = digit_xpos;
+		int y = digit_ypos - nLabelHeight - 2;
+		
+		surface()->DrawSetTextFont( m_hTextFont );
+		surface()->DrawSetTextColor( GetFgColor() );
+		surface()->DrawSetTextPos( x, y );
+		surface()->DrawPrintText( wszLabel, 1 );
+	}
+	
 	if ( m_hCurrentVehicle == NULL && m_iconPrimaryAmmo )
 	{
 		int nLabelHeight;
@@ -515,14 +534,19 @@ public:
 		SetHiddenBits( HIDEHUD_HEALTH | HIDEHUD_WEAPONSELECTION | HIDEHUD_PLAYERDEAD | HIDEHUD_NEEDSUIT );
 		SetPaintEnabled( false );
 		SetPaintBackgroundEnabled( false );
+		m_iconPrimaryAmmo = NULL;
 	}
 
 	void Init( void )
 	{
-		SetLabelText( L"R" );
+		SetLabelText( L"L" );
+		m_iconPrimaryAmmo = NULL;
 	}
 
 	void VidInit( void ) {}
+
+private:
+	CHudTexture *m_iconPrimaryAmmo;
 
 	virtual void Paint( void )
 	{
@@ -538,23 +562,59 @@ public:
 
 		int iClip = wpn->GetAkimboClip();
 
-		// Draw label ("R") centered above the primary ammo digits
+		// Draw weapon icon (same position logic as CHudAmmo)
+#ifndef HL2MP
+		if ( m_iconPrimaryAmmo )
+		{
+			int nLabelHeight;
+			int nLabelWidth;
+			surface()->GetTextSize( m_hTextFont, m_LabelText, nLabelWidth, nLabelHeight );
+
+			// Icon centered above label
+			int icon_x = text_xpos + ( nLabelWidth - m_iconPrimaryAmmo->Width() ) / 2;
+			int icon_y = text_ypos - ( nLabelHeight + ( m_iconPrimaryAmmo->Height() / 2 ) );
+			
+			m_iconPrimaryAmmo->DrawSelf( icon_x, icon_y, GetFgColor() );
+		}
+#endif // HL2MP
+
+		// Draw label ("L") centered
 		int nLabelHeight;
 		int nLabelWidth;
 		surface()->GetTextSize( m_hTextFont, m_LabelText, nLabelWidth, nLabelHeight );
 
-		int x = text_xpos + ( digit_xpos - text_xpos - nLabelWidth ) / 2;
-		int y = digit_ypos - nLabelHeight - 4;
+		// Center label horizontally between text_xpos and digit_xpos
+		int label_x = text_xpos + ( digit_xpos - text_xpos - nLabelWidth ) / 2;
+		int label_y = digit_ypos - nLabelHeight - 4;
 
 		surface()->DrawSetTextFont( m_hTextFont );
 		surface()->DrawSetTextColor( GetFgColor() );
-		surface()->DrawSetTextPos( x, y );
+		surface()->DrawSetTextPos( label_x, label_y );
 		surface()->DrawUnicodeString( m_LabelText );
 
-		// Draw the right-gun clip count just below the label
+		// Draw left-gun clip count centered below label
+		// PaintNumbers draws right-aligned, so adjust xpos to center the digits
+		int digit_width = GetNumberWidth( m_hNumberFont, iClip );
+		int digit_x = text_xpos + ( digit_xpos - text_xpos - digit_width ) / 2;
+		int digit_y = label_y + nLabelHeight + 2;
+
 		surface()->DrawSetTextFont( m_hNumberFont );
 		surface()->DrawSetTextColor( GetFgColor() );
-		PaintNumbers( m_hNumberFont, digit_xpos, y + nLabelHeight + 2, iClip );
+		PaintNumbers( m_hNumberFont, digit_x, digit_y, iClip );
+	}
+
+	// Helper to calculate digit width for centering
+	int GetNumberWidth( vgui::HFont font, int number )
+	{
+		surface()->DrawSetTextFont( font );
+		wchar_t unicode[6];
+		V_snwprintf( unicode, ARRAYSIZE( unicode ), L"%d", number );
+		int width = 0;
+		for ( wchar_t *ch = unicode; *ch != 0; ch++ )
+		{
+			width += surface()->GetCharacterWidth( font, *ch );
+		}
+		return width;
 	}
 
 protected:
@@ -563,11 +623,18 @@ protected:
 		C_BaseCombatWeapon *wpn = GetActiveWeapon();
 		if ( wpn && wpn->IsAkimbo() )
 		{
+			// Get weapon-specific ammo icon (same system as CHudAmmo)
+			if ( m_iconPrimaryAmmo != gWR.GetAmmoIconFromWeapon( wpn->GetPrimaryAmmoType() ) )
+			{
+				m_iconPrimaryAmmo = gWR.GetAmmoIconFromWeapon( wpn->GetPrimaryAmmoType() );
+			}
+
 			SetPaintEnabled( true );
 			SetPaintBackgroundEnabled( true );
 		}
 		else
 		{
+			m_iconPrimaryAmmo = NULL;
 			SetPaintEnabled( false );
 			SetPaintBackgroundEnabled( false );
 		}
@@ -607,13 +674,11 @@ public:
 			return;
 		}
 
-		int iFireMode = wpn->GetCurrentFireMode();
-
-		// Debug: всегда показываем, если оружие есть
-		SetPaintEnabled( true );
-
 		const char *pszClass = wpn->GetClassname();
-		const wchar_t *pszMode = L"UNKNOWN";
+		int iFireMode = wpn->GetCurrentFireMode();
+		
+		const wchar_t *pszMode = L"NORMAL";
+		
 		if ( Q_strcmp( pszClass, "weapon_smg1" ) == 0 )
 		{
 			pszMode = ( iFireMode == 0 ) ? L"AUTO" : L"SEMI";
@@ -630,21 +695,19 @@ public:
 		{
 			pszMode = ( iFireMode == 0 ) ? L"NORMAL" : L"MEGA";
 		}
-		else
-		{
-			pszMode = L"OTHER";
-		}
+		
+		SetPaintEnabled( true );
 
 		// Measure text
 		int nTextWidth, nTextHeight;
 		surface()->GetTextSize( m_hTextFont, pszMode, nTextWidth, nTextHeight );
 
-		// Center text within this panel
+		// Центрировать текст
 		int x = ( GetWide() - nTextWidth ) / 2;
 		int y = ( GetTall() - nTextHeight ) / 2;
 
 		surface()->DrawSetTextFont( m_hTextFont );
-		surface()->DrawSetTextColor( Color( 255, 255, 255, 255 ) );
+		surface()->DrawSetTextColor( Color( 255, 220, 0, 255 ) );
 		surface()->DrawSetTextPos( x, y );
 		surface()->DrawPrintText( pszMode, wcslen( pszMode ) );
 	}

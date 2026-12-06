@@ -46,6 +46,7 @@
 #include "ai_localnavigator.h"
 #include "ai_tacticalservices.h"
 #include "ai_behavior.h"
+#include "ai_behavior_tactic.h"	// PROJECT BRUTALITY: for VScript wrappers
 #include "ai_dynamiclink.h"
 #include "AI_Criteria.h"
 #include "basegrenade_shared.h"
@@ -12613,6 +12614,153 @@ BEGIN_DATADESC( CAI_BaseNPC )
 END_DATADESC()
 
 #ifdef MAPBASE_VSCRIPT
+// ===== PROJECT BRUTALITY: TACTICAL AI WRAPPERS =====
+void CAI_BaseNPC::Script_Tactic_SetGoal( int goalType )
+{
+	CAI_TacticBehavior *pBehavior = NULL;
+	if (GetBehavior(&pBehavior)) pBehavior->ScriptSetGoal(goalType);
+}
+
+int CAI_BaseNPC::Script_Tactic_GetGoal()
+{
+	CAI_TacticBehavior *pBehavior = NULL;
+	if (GetBehavior(&pBehavior)) return pBehavior->ScriptGetCurrentGoal();
+	return 0;
+}
+
+void CAI_BaseNPC::Script_Tactic_ForceReplan()
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	if (pBehavior) pBehavior->ScriptForceReplan();
+}
+
+void CAI_BaseNPC::Script_Tactic_SetAggression( float level )
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	if (pBehavior) pBehavior->ScriptSetAggressionLevel(level);
+}
+
+void CAI_BaseNPC::Script_Tactic_SetFlankChance( float chance )
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	if (pBehavior) pBehavior->ScriptSetFlankChance(chance);
+}
+
+void CAI_BaseNPC::Script_Tactic_SetCoverDesirability( float value )
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	if (pBehavior) pBehavior->ScriptSetCoverDesirability(value);
+}
+
+void CAI_BaseNPC::Script_Tactic_SetRetreatThreshold( float health )
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	if (pBehavior) pBehavior->ScriptSetRetreatThreshold(health);
+}
+
+bool CAI_BaseNPC::Script_Tactic_IsInCombat()
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	return pBehavior ? pBehavior->ScriptIsInCombat() : false;
+}
+
+bool CAI_BaseNPC::Script_Tactic_IsInCover()
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	return pBehavior ? pBehavior->ScriptIsInCover() : false;
+}
+
+float CAI_BaseNPC::Script_Tactic_GetHealthRatio()
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	return pBehavior ? pBehavior->ScriptGetHealthRatio() : 1.0f;
+}
+
+int CAI_BaseNPC::Script_Tactic_GetSquadAlive()
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	return pBehavior ? pBehavior->ScriptGetSquadMembersAlive() : 0;
+}
+
+void CAI_BaseNPC::Script_Tactic_SetRole( int role )
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	if (pBehavior) pBehavior->ScriptSetRole(role);
+}
+
+int CAI_BaseNPC::Script_Tactic_GetRole()
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	return pBehavior ? pBehavior->ScriptGetRole() : 0;
+}
+
+void CAI_BaseNPC::Script_Tactic_IssueSquadOrder( int order )
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	if (pBehavior) pBehavior->ScriptIssueSquadOrder(order);
+}
+
+void CAI_BaseNPC::Script_Tactic_SetEmotionalState( int emotion )
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	if (pBehavior) pBehavior->ScriptSetEmotionalState(emotion);
+}
+
+int CAI_BaseNPC::Script_Tactic_GetEmotionalState()
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	return pBehavior ? pBehavior->ScriptGetEmotionalState() : 0;
+}
+
+void CAI_BaseNPC::Script_Tactic_SetFearLevel( float level )
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	if (pBehavior) pBehavior->ScriptSetFearLevel(level);
+}
+
+float CAI_BaseNPC::Script_Tactic_GetFearLevel()
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	return pBehavior ? pBehavior->ScriptGetFearLevel() : 0.0f;
+}
+
+float CAI_BaseNPC::Script_Tactic_DistanceToPlayer()
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	return pBehavior ? pBehavior->ScriptDistanceToPlayer() : 999999.0f;
+}
+
+bool CAI_BaseNPC::Script_Tactic_HasLOS()
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	return pBehavior ? pBehavior->ScriptHasLineOfFireToPlayer() : false;
+}
+
+bool CAI_BaseNPC::Script_Tactic_IsPlayerInCover()
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	return pBehavior ? pBehavior->ScriptIsPlayerInCover() : false;
+}
+
+void CAI_BaseNPC::Script_Tactic_EnableSuppression( bool enable )
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	if (pBehavior) pBehavior->ScriptEnableSuppression(enable);
+}
+
+void CAI_BaseNPC::Script_Tactic_SetHighGround( bool prefer )
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	if (pBehavior) pBehavior->ScriptSetHighGroundPreference(prefer);
+}
+
+void CAI_BaseNPC::Script_Tactic_SetPredictiveAccuracy( int accuracy )
+{
+	CAI_TacticBehavior *pBehavior = NULL; GetBehavior(&pBehavior);
+	if (pBehavior) pBehavior->ScriptSetPredictiveAccuracy(accuracy);
+}
+// ===== END PROJECT BRUTALITY WRAPPERS =====
+
 BEGIN_ENT_SCRIPTDESC( CAI_BaseNPC, CBaseCombatCharacter, "The base class all NPCs derive from." )
 
 	DEFINE_SCRIPTFUNC_NAMED( VScriptGetEnemy, "GetEnemy", "Get the NPC's current enemy." )
@@ -12779,6 +12927,32 @@ BEGIN_ENT_SCRIPTDESC( CAI_BaseNPC, CBaseCombatCharacter, "The base class all NPC
 		DEFINE_SCRIPTHOOK_PARAM( "task_id", FIELD_INTEGER )
 		DEFINE_SCRIPTHOOK_PARAM( "task_data", FIELD_FLOAT )
 	END_SCRIPTHOOK()
+
+	// ===== PROJECT BRUTALITY: TACTICAL AI =====
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_SetGoal, "Tactic_SetGoal", "Set the NPC's tactical goal. See TACTIC_GOAL_ constants." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_GetGoal, "Tactic_GetGoal", "Get the NPC's current tactical goal. See TACTIC_GOAL_ constants." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_ForceReplan, "Tactic_ForceReplan", "Force the NPC to pick a new tactical goal immediately." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_SetAggression, "Tactic_SetAggression", "Set aggression level 0-1. 0=passive, 1=hyper-aggressive." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_SetFlankChance, "Tactic_SetFlankChance", "Set flank probability 0-1." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_SetCoverDesirability, "Tactic_SetCoverDesirability", "Set cover-seeking desire 0-1." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_SetRetreatThreshold, "Tactic_SetRetreatThreshold", "Set health ratio 0-1 at which NPC retreats." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_IsInCombat, "Tactic_IsInCombat", "Returns true if NPC is in active combat." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_IsInCover, "Tactic_IsInCover", "Returns true if NPC is behind cover." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_GetHealthRatio, "Tactic_GetHealthRatio", "Get NPC health as 0-1 ratio." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_GetSquadAlive, "Tactic_GetSquadAlive", "Get number of alive squad members." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_SetRole, "Tactic_SetRole", "Set squad role. See ROLE_ constants." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_GetRole, "Tactic_GetRole", "Get current squad role. See ROLE_ constants." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_IssueSquadOrder, "Tactic_IssueSquadOrder", "Issue order to squad. See ORDER_ constants." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_SetEmotionalState, "Tactic_SetEmotionalState", "Set emotional state (0=neutral, 1=fear, 2=confidence). Metro cops only." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_GetEmotionalState, "Tactic_GetEmotionalState", "Get emotional state. Metro cops only." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_SetFearLevel, "Tactic_SetFearLevel", "Set fear level 0-1. Metro cops only." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_GetFearLevel, "Tactic_GetFearLevel", "Get fear level 0-1. Metro cops only." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_DistanceToPlayer, "Tactic_DistanceToPlayer", "Get distance to player in units." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_HasLOS, "Tactic_HasLOS", "Returns true if NPC has line of fire to player." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_IsPlayerInCover, "Tactic_IsPlayerInCover", "Returns true if player is behind cover." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_EnableSuppression, "Tactic_EnableSuppression", "Enable or disable suppression fire." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_SetHighGround, "Tactic_SetHighGround", "Set high ground preference." )
+	DEFINE_SCRIPTFUNC_NAMED( Script_Tactic_SetPredictiveAccuracy, "Tactic_SetPredictiveAccuracy", "Set predictive fire accuracy 0-100." )
 
 END_SCRIPTDESC();
 #endif

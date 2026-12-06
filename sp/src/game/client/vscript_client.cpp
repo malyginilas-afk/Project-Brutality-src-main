@@ -1,4 +1,4 @@
-//========== Copyright © 2008, Valve Corporation, All rights reserved. ========
+//========== Copyright ï¿½ 2008, Valve Corporation, All rights reserved. ========
 //
 // Purpose:
 //
@@ -544,6 +544,13 @@ static bool IsWindowedMode()
 	return engine->IsWindowedMode();
 }
 
+// PROJECT BRUTALITY: Expose local player to client VScript
+static HSCRIPT GetLocalPlayer()
+{
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	return pPlayer ? pPlayer->GetScriptInstance() : NULL;
+}
+
 // Creates a client-side prop
 HSCRIPT CreateProp( const char *pszEntityName, const Vector &vOrigin, const char *pszModelName, int iAnim )
 {
@@ -662,6 +669,7 @@ bool VScriptClientInit()
 				ScriptRegisterFunction( g_pScriptVM, CurrentViewRight, "" );
 				ScriptRegisterFunction( g_pScriptVM, CurrentViewUp, "" );
 
+				ScriptRegisterFunction( g_pScriptVM, GetLocalPlayer, "Get the local player entity" );
 				ScriptRegisterFunction( g_pScriptVM, CreateProp, "Create an animating prop" );
 #endif
 

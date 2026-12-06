@@ -31,6 +31,7 @@ public:
 
 	DECLARE_SERVERCLASS();
 	DECLARE_ACTTABLE();
+	DECLARE_DATADESC();
 
 	CWeaponCrowbar();
 
@@ -41,7 +42,12 @@ public:
 	float		GetDamageForActivity( Activity hitActivity );
 
 	virtual int WeaponMeleeAttack1Condition( float flDot, float flDist );
-	void		SecondaryAttack( void )	{	return;	}
+	
+	// PROJECT BRUTALITY: Charged heavy attack
+	void		SecondaryAttack( void );
+	void		ItemPostFrame( void );
+	void		HeavyAttack( bool bFullyCharged );
+	bool		IsCharging( void ) const { return m_bCharging; }
 
 	// Animation event
 	virtual void Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatCharacter *pOperator );
@@ -55,6 +61,11 @@ public:
 private:
 	// Animation event handlers
 	void HandleAnimEventMeleeHit( animevent_t *pEvent, CBaseCombatCharacter *pOperator );
+	
+	// PROJECT BRUTALITY: Heavy attack state
+	bool	m_bCharging;			// Charging heavy attack
+	float	m_flChargeStartTime;	// When charge began
+	float	m_flNextHeavyAttack;	// When can do next heavy attack
 };
 
 #endif // WEAPON_CROWBAR_H

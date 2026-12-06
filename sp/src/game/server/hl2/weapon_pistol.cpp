@@ -70,6 +70,8 @@ public:
 	bool	IsAiming( void ) const { return m_bIsAiming.Get(); }
 	void	SetAiming( bool bAiming ) { m_bIsAiming.Set( bAiming ); }
 	virtual void ToggleADS( void );
+	virtual bool IsADS( void ) const;
+	virtual void ForceStopADS( void );
 
 	// PROJECT BRUTALITY: Akimbo support
 	CNetworkVar( bool, m_bAkimbo );
@@ -536,6 +538,12 @@ void CWeaponPistol::ItemPostFrame( void )
 
 	BaseClass::ItemPostFrame();
 
+	// PROJECT BRUTALITY: Akimbo - right gun gets the same "fire as fast as you click" refire as the left one
+	if ( pOwner && m_bAkimbo && ( ( pOwner->m_nButtons & IN_ATTACK2 ) == false ) )
+	{
+		m_flNextSecondaryAttack = gpGlobals->curtime - 0.1f;
+	}
+
 	if ( m_bInReload )
 		return;
 	
@@ -571,6 +579,27 @@ void CWeaponPistol::ToggleADS( void )
 	{
 		if ( pPlayer->SetFOV( this, 20, 0.1f ) )
 			m_bIsAiming = true;
+	}
+}
+
+//-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: Force stop ADS
+//-----------------------------------------------------------------------------
+bool CWeaponPistol::IsADS( void ) const
+{
+	return m_bIsAiming;
+}
+
+void CWeaponPistol::ForceStopADS( void )
+{
+	if ( m_bIsAiming )
+	{
+		CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
+		if ( pPlayer )
+		{
+			pPlayer->SetFOV( this, 0, 0.0f );
+			m_bIsAiming = false;
+		}
 	}
 }
 
@@ -616,7 +645,7 @@ void CWeaponPistol::AKIMBO_FireLeft( void )
 	if ( !pPlayer )
 		return;
 
-	if ( m_iClip1 <= 0 )
+	if ( m_iAkimboClip <= 0 )
 	{
 		WeaponSound( EMPTY );
 		return;
@@ -630,7 +659,7 @@ void CWeaponPistol::AKIMBO_FireLeft( void )
 
 	m_flNextPrimaryAttack = gpGlobals->curtime + GetFireRate();
 
-	m_iClip1--;
+	m_iAkimboClip--;
 
 	m_iPrimaryAttacks++;
 	gamestats->Event_WeaponFired( pPlayer, true, GetClassname() );
@@ -651,7 +680,7 @@ void CWeaponPistol::AKIMBO_FireRight( void )
 	if ( !pPlayer )
 		return;
 
-	if ( m_iAkimboClip <= 0 )
+	if ( m_iClip1 <= 0 )
 	{
 		// PROJECT BRUTALITY: Refill right-gun clip from reserve ammo (primary ammo type only)
 		int iAmmoType = m_iPrimaryAmmoType.Get();
@@ -659,7 +688,7 @@ void CWeaponPistol::AKIMBO_FireRight( void )
 		if ( reserve > 0 )
 		{
 			int iRefill = MIN( reserve, GetMaxClip1() );
-			m_iAkimboClip.Set( iRefill );
+			m_iClip1.Set( iRefill );
 			pPlayer->RemoveAmmo( iRefill, iAmmoType );
 		}
 		else
@@ -677,7 +706,7 @@ void CWeaponPistol::AKIMBO_FireRight( void )
 
 	m_flNextSecondaryAttack = gpGlobals->curtime + GetFireRate();
 
-	m_iAkimboClip--;
+	m_iClip1--;
 
 	m_iSecondaryAttacks++;
 	gamestats->Event_WeaponFired( pPlayer, false, GetClassname() );

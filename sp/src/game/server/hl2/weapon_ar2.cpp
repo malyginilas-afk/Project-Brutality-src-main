@@ -311,6 +311,22 @@ void CWeaponAR2::ToggleZoom( void )
 	}
 }
 
+//-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: Force stop ADS
+//-----------------------------------------------------------------------------
+void CWeaponAR2::ForceStopADS( void )
+{
+	if ( m_bIsAiming )
+	{
+		CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
+		if ( pPlayer )
+		{
+			pPlayer->SetFOV( this, 0, 0.0f );
+			m_bIsAiming = false;
+		}
+	}
+}
+
 // PROJECT BRUTALITY: Akimbo - start loaded when picked up
 bool CWeaponAR2::Deploy( void )
 {
@@ -372,7 +388,7 @@ void CWeaponAR2::AKIMBO_FireLeft( void )
 	if ( !pPlayer )
 		return;
 
-		if ( m_iClip1 <= 0 )
+		if ( m_iAkimboClip <= 0 )
 	{
 		WeaponSound( EMPTY );
 		return;
@@ -386,7 +402,7 @@ void CWeaponAR2::AKIMBO_FireLeft( void )
 
 	m_flNextPrimaryAttack = gpGlobals->curtime + GetFireRate();
 
-	m_iClip1--;
+	m_iAkimboClip--;
 
 	m_iPrimaryAttacks++;
 	gamestats->Event_WeaponFired( pPlayer, true, GetClassname() );
@@ -407,7 +423,7 @@ void CWeaponAR2::AKIMBO_FireRight( void )
 	if ( !pPlayer )
 		return;
 
-	if ( m_iAkimboClip <= 0 )
+	if ( m_iClip1 <= 0 )
 	{
 		// PROJECT BRUTALITY: Refill right-gun clip from reserve ammo (primary ammo type only)
 		int iAmmoType = m_iPrimaryAmmoType.Get();
@@ -415,7 +431,7 @@ void CWeaponAR2::AKIMBO_FireRight( void )
 		if ( reserve > 0 )
 		{
 			int iRefill = MIN( reserve, GetMaxClip1() );
-			m_iAkimboClip.Set( iRefill );
+			m_iClip1.Set( iRefill );
 			pPlayer->RemoveAmmo( iRefill, iAmmoType );
 		}
 		else
@@ -433,7 +449,7 @@ void CWeaponAR2::AKIMBO_FireRight( void )
 
 	m_flNextSecondaryAttack = gpGlobals->curtime + GetFireRate();
 
-	m_iAkimboClip--;
+	m_iClip1--;
 
 	m_iSecondaryAttacks++;
 	gamestats->Event_WeaponFired( pPlayer, false, GetClassname() );

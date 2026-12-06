@@ -153,6 +153,13 @@ bool CBaseHLCombatWeapon::Deploy( void )
 //-----------------------------------------------------------------------------
 bool CBaseHLCombatWeapon::Holster( CBaseCombatWeapon *pSwitchingTo )
 {
+	// PROJECT BRUTALITY: If holstering while ADS is active, deactivate it
+	// so the FOV resets and the new weapon doesn't inherit the zoomed state.
+	if ( IsADS() )
+	{
+		ForceStopADS();
+	}
+
 	if ( BaseClass::Holster( pSwitchingTo ) )
 	{
 		m_flHolsterTime = gpGlobals->curtime;

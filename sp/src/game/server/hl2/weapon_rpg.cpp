@@ -1879,6 +1879,27 @@ void CWeaponRPG::ToggleADS( void )
 }
 
 //-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: Force stop ADS
+//-----------------------------------------------------------------------------
+bool CWeaponRPG::IsADS( void ) const
+{
+	return m_bIsAiming.Get();
+}
+
+void CWeaponRPG::ForceStopADS( void )
+{
+	if ( m_bIsAiming.Get() )
+	{
+		CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
+		if ( pPlayer )
+		{
+			pPlayer->SetFOV( this, 0, 0.0f );
+			m_bIsAiming.Set( false );
+		}
+	}
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: 
 // Output : Vector
 //-----------------------------------------------------------------------------

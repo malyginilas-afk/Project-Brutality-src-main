@@ -25,6 +25,9 @@ public:
 	DECLARE_CLASS( C_BaseHLPlayer, C_BasePlayer );
 	DECLARE_CLIENTCLASS();
 	DECLARE_PREDICTABLE();
+#ifdef MAPBASE_VSCRIPT
+	DECLARE_ENT_SCRIPTDESC();
+#endif
 
 						C_BaseHLPlayer();
 
@@ -73,12 +76,20 @@ public:
 	virtual CStudioHdr		*OnNewModel();
 #endif
 
+	// PROJECT BRUTALITY: Slow motion UI accessors
+	float				GetSlowMotionCharge() const { return m_flSlowMotionCharge; }
+	bool				IsSlowMotionActive() const { return m_bSlowMotionActive; }
+
 public:
 
 	C_HL2PlayerLocalData		m_HL2Local;
 	EHANDLE				m_hClosestNPC;
 	float				m_flSpeedModTime;
 	bool				m_fIsSprinting;
+
+	// PROJECT BRUTALITY: Slow motion UI data
+	float				m_flSlowMotionCharge;
+	bool				m_bSlowMotionActive;
 
 private:
 	C_BaseHLPlayer( const C_BaseHLPlayer & ); // not defined, not accessible

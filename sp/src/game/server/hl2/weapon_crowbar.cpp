@@ -18,12 +18,21 @@
 #include "npcevent.h"
 #include "ai_basenpc.h"
 #include "weapon_crowbar.h"
+#include "soundent.h"
+#include "eventlist.h"
+#include "IEffects.h"
+#include "decals.h"
+#include "te.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
 ConVar    sk_plr_dmg_crowbar		( "sk_plr_dmg_crowbar","0");
 ConVar    sk_npc_dmg_crowbar		( "sk_npc_dmg_crowbar","0");
+ConVar    sk_crowbar_heavy_charge_time( "sk_crowbar_heavy_charge_time", "0.8", FCVAR_NONE, "Time to fully charge crowbar heavy attack" );
+ConVar    sk_crowbar_heavy_cooldown( "sk_crowbar_heavy_cooldown", "1.0", FCVAR_NONE, "Cooldown between heavy attacks" );
+ConVar    sk_crowbar_heavy_damage_min( "sk_crowbar_heavy_damage_min", "30", FCVAR_NONE, "Min damage for uncharged heavy" );
+ConVar    sk_crowbar_heavy_damage_max( "sk_crowbar_heavy_damage_max", "80", FCVAR_NONE, "Max damage for fully charged heavy" );
 
 //-----------------------------------------------------------------------------
 // CWeaponCrowbar
@@ -69,11 +78,20 @@ acttable_t CWeaponCrowbar::m_acttable[] =
 
 IMPLEMENT_ACTTABLE(CWeaponCrowbar);
 
+BEGIN_DATADESC(CWeaponCrowbar)
+	DEFINE_FIELD( m_bCharging, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_flChargeStartTime, FIELD_TIME ),
+	DEFINE_FIELD( m_flNextHeavyAttack, FIELD_TIME ),
+END_DATADESC()
+
 //-----------------------------------------------------------------------------
 // Constructor
 //-----------------------------------------------------------------------------
 CWeaponCrowbar::CWeaponCrowbar( void )
 {
+	m_bCharging = false;
+	m_flChargeStartTime = 0.0f;
+	m_flNextHeavyAttack = 0.0f;
 }
 
 //-----------------------------------------------------------------------------
@@ -223,4 +241,150 @@ void CWeaponCrowbar::Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatC
 		BaseClass::Operator_HandleAnimEvent( pEvent, pOperator );
 		break;
 	}
+}
+
+//-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: Heavy attack - charged crowbar swing
+//-----------------------------------------------------------------------------
+void CWeaponCrowbar::ItemPostFrame( void )
+{
+	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
+	
+	if ( pOwner == NULL )
+		return;
+
+	// Check if player is charging the heavy attack
+	if ( m_bCharging )
+	{
+		// If button released, fire attack with current charge level
+		if ( !(pOwner->m_nButtons & IN_ATTACK2) )
+		{
+			float chargeTime = gpGlobals->curtime - m_flChargeStartTime;
+			bool bFullCharge = chargeTime >= sk_crowbar_heavy_charge_time.GetFloat();
+			HeavyAttack( bFullCharge );
+			return;
+		}
+		// Player is still holding - keep charging (no auto-fire)
+	}
+	else
+	{
+		// Check for secondary attack button press to start charging
+		if ( (pOwner->m_afButtonPressed & IN_ATTACK2) && (gpGlobals->curtime >= m_flNextHeavyAttack) )
+		{
+			m_bCharging = true;
+			m_flChargeStartTime = gpGlobals->curtime;
+			m_flNextSecondaryAttack = gpGlobals->curtime + 0.1f;
+			// Play charge sound/animation here if available
+			return;
+		}
+		
+		// Normal primary attack
+		if ( (pOwner->m_nButtons & IN_ATTACK) && (m_flNextPrimaryAttack <= gpGlobals->curtime) )
+		{
+			PrimaryAttack();
+		}
+		else
+		{
+			WeaponIdle();
+		}
+	}
+}
+
+//-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: Heavy attack implementation
+//-----------------------------------------------------------------------------
+void CWeaponCrowbar::HeavyAttack( bool bFullyCharged )
+{
+	CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
+	if ( !pPlayer )
+		return;
+
+	// Calculate damage based on charge time
+	float chargeTime = sk_crowbar_heavy_charge_time.GetFloat();
+	float minDmg = sk_crowbar_heavy_damage_min.GetFloat();
+	float maxDmg = sk_crowbar_heavy_damage_max.GetFloat();
+	
+	float chargeProgress = 1.0f;
+	if ( !bFullyCharged )
+	{
+		chargeProgress = (gpGlobals->curtime - m_flChargeStartTime) / chargeTime;
+		if ( chargeProgress < 0.0f ) chargeProgress = 0.0f;
+		if ( chargeProgress > 1.0f ) chargeProgress = 1.0f;
+	}
+	
+	// Damage scales from min to max based on charge
+	float damage = minDmg + (maxDmg - minDmg) * chargeProgress;
+	
+	// Play animation
+	Activity chargeAttackActivity = bFullyCharged ? ACT_VM_HITCENTER : ACT_VM_HITCENTER;
+	SendWeaponAnim( chargeAttackActivity );
+	
+	// Set timing
+	m_flNextPrimaryAttack = gpGlobals->curtime + SequenceDuration();
+	m_flNextSecondaryAttack = gpGlobals->curtime + SequenceDuration() + 0.3f;
+	m_flNextHeavyAttack = gpGlobals->curtime + SequenceDuration() + sk_crowbar_heavy_cooldown.GetFloat();
+	
+	// View kick - stronger for charged attack
+	QAngle punchAng;
+	punchAng.x = random->RandomFloat( 3.0f, 6.0f ) * chargeProgress;
+	punchAng.y = random->RandomFloat( -4.0f, -2.0f ) * chargeProgress;
+	punchAng.z = 0.0f;
+	pPlayer->ViewPunch( punchAng ); 
+	
+	// Get direction
+	Vector vecDir;
+	AngleVectors( pPlayer->EyeAngles(), &vecDir );
+	
+	// Trace for hit
+	Vector vecSrc = pPlayer->Weapon_ShootPosition();
+	Vector vecEnd = vecSrc + vecDir * GetRange();
+	
+	trace_t tr;
+	UTIL_TraceLine( vecSrc, vecEnd, MASK_SHOT_HULL, pPlayer, COLLISION_GROUP_NONE, &tr );
+	
+	// If we hit something, apply damage
+	if ( tr.fraction < 1.0f && tr.m_pEnt )
+	{
+		CTakeDamageInfo info( GetOwner(), GetOwner(), damage, DMG_CLUB );
+		
+		// Stronger knockback for charged attack
+		Vector vecForce = vecDir * (500.0f + 1500.0f * chargeProgress);
+		CalculateMeleeDamageForce( &info, vecDir, tr.endpos );
+		info.ScaleDamageForce( 2.0f * chargeProgress );
+		
+		if ( pPlayer && tr.m_pEnt->IsNPC() )
+		{
+			info.AdjustPlayerDamageInflictedForSkillLevel();
+		}
+		
+		tr.m_pEnt->DispatchTraceAttack( info, vecDir, &tr );
+		ApplyMultiDamage();
+		
+		// Play impact sound
+		WeaponSound( MELEE_HIT );
+		
+		// Visual effect
+		ImpactEffect( tr );
+		
+		// Camera shake for heavy hit (only on fully charged)
+		if ( bFullyCharged )
+		{
+			UTIL_ScreenShake( tr.endpos, 10.0f, 150.0f, 0.5f, 128.0f, SHAKE_START, false );
+		}
+	}
+	else
+	{
+		// Miss - play swing sound
+		WeaponSound( MELEE_MISS );
+	}
+	
+	m_bCharging = false;
+}
+
+//-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: Secondary attack override for charging
+//-----------------------------------------------------------------------------
+void CWeaponCrowbar::SecondaryAttack( void )
+{
+	// Handled in ItemPostFrame for charge logic
 }

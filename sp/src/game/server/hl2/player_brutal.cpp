@@ -18,8 +18,8 @@ END_DATADESC()
 CPlayerBrutal::CPlayerBrutal()
 {
 	m_flSlowMotionEnd = 0.0f;
-	m_flSlowMotionRecharge = 1.0f;
-	m_flMaxSlowMotionCharge = 1.0f;
+	m_flSlowMotionRecharge = 5.0f;		// 5 секунд стартовый заряд
+	m_flMaxSlowMotionCharge = 5.0f;		// Максимум 5 секунд замедления
 	m_bIsSliding = false;
 	m_flSlideEndTime = 0.0f;
 	m_bFriendlyFire = false;

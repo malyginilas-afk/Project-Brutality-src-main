@@ -17,6 +17,7 @@
 #include "hl2/npc_combine.h"
 #include "grenade_ar2.h"
 #include "ai_behavior.h"
+#include "basegrenade_shared.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -1811,8 +1812,15 @@ void CAI_TacticBehavior::PerformGrenadeDeflect()
 	// ===== ДИНАМИЧЕСКИЙ ШАНС =====
 	float flDeflectChance = 100.0f;
 
-	// 1. ВРЕМЯ ДО ВЗРЫВА
-	float flTimeToExplosion = 2.0f;
+	// 1. ВРЕМЯ ДО ВЗРЫВА - получаем из гранаты
+	CBaseGrenade *pGrenade = dynamic_cast<CBaseGrenade*>(pGrenadeEntity);
+	float flTimeToExplosion = 2.0f;  // Default fallback
+	if (pGrenade)
+	{
+		flTimeToExplosion = pGrenade->GetDetonateTime() - gpGlobals->curtime;
+		if (flTimeToExplosion < 0.0f)
+			flTimeToExplosion = 0.0f;
+	}
 	
 	if (flTimeToExplosion < 2.0f)
 		flDeflectChance -= 20.0f;
@@ -1877,14 +1885,66 @@ void CAI_TacticBehavior::PerformGrenadeDeflect()
 		DevMsg("[DEFLECT_SUCCESS] NPC %s: DEFLECTED! (%.0f <= %.0f)\n",
 			GetOuter()->GetDebugName(), flRandom, flDeflectChance);
 
-	Vector vecAwayFrom = GetOuter()->GetAbsOrigin() - pGrenadeEntity->GetAbsOrigin();
-	VectorNormalize(vecAwayFrom);
-	
-	IPhysicsObject *pPhysics = pGrenadeEntity->VPhysicsGetObject();
-	if (pPhysics)
+	// PROJECT BRUTALITY: Kick grenade toward player instead of away
+	CBaseEntity *pPlayer = GetOuter()->GetEnemy();
+	if (!pPlayer)
 	{
-		Vector vecNewVel = vecAwayFrom * 500;
-		pPhysics->SetVelocity(&vecNewVel, NULL);
+		// Fallback: kick away from grenade if no player
+		Vector vecAwayFrom = GetOuter()->GetAbsOrigin() - pGrenadeEntity->GetAbsOrigin();
+		VectorNormalize(vecAwayFrom);
+		
+		IPhysicsObject *pPhysics = pGrenadeEntity->VPhysicsGetObject();
+		if (pPhysics)
+		{
+			Vector vecNewVel = vecAwayFrom * 500;
+			pPhysics->SetVelocity(&vecNewVel, NULL);
+		}
+	}
+	else
+	{
+		// PROJECT BRUTALITY: Safety checks before throwing at player
+		Vector vecToPlayer = pPlayer->GetAbsOrigin() - pGrenadeEntity->GetAbsOrigin();
+		float flDistToPlayer = vecToPlayer.Length();
+		
+		// Don't throw if player is too close (self-damage risk)
+		if (flDistToPlayer < 200.0f)
+		{
+			if (ai_tactic_debug.GetBool())
+				DevMsg("[DEFLECT] NPC %s: Player too close (%.0f < 200), throwing away instead\n",
+					GetOuter()->GetDebugName(), flDistToPlayer);
+			
+			Vector vecAwayFrom = GetOuter()->GetAbsOrigin() - pGrenadeEntity->GetAbsOrigin();
+			VectorNormalize(vecAwayFrom);
+			
+			IPhysicsObject *pPhysics = pGrenadeEntity->VPhysicsGetObject();
+			if (pPhysics)
+			{
+				Vector vecNewVel = vecAwayFrom * 500;
+				pPhysics->SetVelocity(&vecNewVel, NULL);
+			}
+		}
+		else
+		{
+			// Safe to throw at player - simplified check
+			Vector vecToPlayerThrow = vecToPlayer;
+			VectorNormalize(vecToPlayerThrow);
+			
+			// Add slight upward angle for arc
+			vecToPlayerThrow.z += 0.2f;
+			VectorNormalize(vecToPlayerThrow);
+			
+			Vector vecNewVel = vecToPlayerThrow * 900;
+			
+			IPhysicsObject *pPhysics = pGrenadeEntity->VPhysicsGetObject();
+			if (pPhysics)
+			{
+				pPhysics->SetVelocity(&vecNewVel, NULL);
+			}
+			
+			if (ai_tactic_debug.GetBool())
+				DevMsg("[DEFLECT] NPC %s: Throwing grenade toward player at vel=%.0f\n",
+					GetOuter()->GetDebugName(), vecNewVel.Length());
+		}
 	}
 
 	m_tacticState.m_flLastDeflectTime = gpGlobals->curtime;
@@ -2936,3 +2996,153 @@ BEGIN_DATADESC( CAI_TacticBehavior )
 	DEFINE_EMBEDDED( m_flNextReplanTime ),
 	DEFINE_FIELD( m_flLastHealth, FIELD_FLOAT ),
 END_DATADESC();
+
+// ===== PROJECT BRUTALITY: VSCRIPT BINDINGS =====
+#ifdef MAPBASE_VSCRIPT
+
+void CAI_TacticBehavior::ScriptSetGoal( int goalType )
+{
+	if ( goalType < TACTIC_GOAL_NONE || goalType > TACTIC_GOAL_SELF_DESTRUCT )
+		return;
+	m_tacticState.m_eCurrentGoal = (ETacticGoal)goalType;
+	m_tacticState.m_flGoalSetTime = gpGlobals->curtime;
+}
+
+int CAI_TacticBehavior::ScriptGetCurrentGoal()
+{
+	return (int)m_tacticState.m_eCurrentGoal;
+}
+
+void CAI_TacticBehavior::ScriptForceReplan()
+{
+	m_tacticState.m_flReplanTime = 0.0f;
+	Replan();
+}
+
+void CAI_TacticBehavior::ScriptSetAggressionLevel( float level )
+{
+	level = clamp( level, 0.0f, 1.0f );
+	// Map 0-1 to actual parameters
+	m_flFlankChance        = level * 100.0f;
+	m_flCoverDesirability  = ( 1.0f - level ) * 100.0f;
+	m_flRetreatThreshold   = 0.5f - level * 0.3f;  // 0.5 at passive, 0.2 at max aggro
+}
+
+void CAI_TacticBehavior::ScriptSetFlankChance( float chance )
+{
+	m_flFlankChance = clamp( chance, 0.0f, 1.0f ) * 100.0f;
+}
+
+void CAI_TacticBehavior::ScriptSetCoverDesirability( float value )
+{
+	m_flCoverDesirability = clamp( value, 0.0f, 1.0f ) * 100.0f;
+}
+
+void CAI_TacticBehavior::ScriptSetRetreatThreshold( float health )
+{
+	m_flRetreatThreshold = clamp( health, 0.0f, 1.0f );
+}
+
+bool CAI_TacticBehavior::ScriptIsInCombat()
+{
+	return m_tacticState.m_bInCombat;
+}
+
+bool CAI_TacticBehavior::ScriptIsInCover()
+{
+	return IsInCover();
+}
+
+float CAI_TacticBehavior::ScriptGetHealthRatio()
+{
+	return m_tacticState.m_flHealthRatio;
+}
+
+int CAI_TacticBehavior::ScriptGetSquadMembersAlive()
+{
+	return m_tacticState.m_iSquadMembersAlive;
+}
+
+void CAI_TacticBehavior::ScriptSetRole( int role )
+{
+	if ( role < ROLE_SOLO || role > ROLE_EXPLOSIVES )
+		return;
+	m_currentRole = (ESquadRole)role;
+	m_iAssignedRole = role;
+}
+
+int CAI_TacticBehavior::ScriptGetRole()
+{
+	return (int)m_currentRole;
+}
+
+void CAI_TacticBehavior::ScriptIssueSquadOrder( int order )
+{
+	if ( order < ORDER_NONE || order > ORDER_RETREAT )
+		return;
+	EmitSquadOrder( (ESquadOrder)order );
+}
+
+void CAI_TacticBehavior::ScriptSetEmotionalState( int emotion )
+{
+	if ( emotion < EMOTION_NEUTRAL || emotion > EMOTION_CONFIDENCE )
+		return;
+	m_eEmotionalState = (EEmotionalState)emotion;
+	ApplyEmotionalInfluence();
+}
+
+int CAI_TacticBehavior::ScriptGetEmotionalState()
+{
+	return (int)m_eEmotionalState;
+}
+
+void CAI_TacticBehavior::ScriptSetFearLevel( float level )
+{
+	m_flFearLevel = clamp( level, 0.0f, 1.0f );
+}
+
+float CAI_TacticBehavior::ScriptGetFearLevel()
+{
+	return m_flFearLevel;
+}
+
+float CAI_TacticBehavior::ScriptDistanceToPlayer()
+{
+	return DistanceToPlayer();
+}
+
+bool CAI_TacticBehavior::ScriptHasLineOfFireToPlayer()
+{
+	return HasLineOfFireToPlayer();
+}
+
+bool CAI_TacticBehavior::ScriptIsPlayerInCover()
+{
+	return IsPlayerInCover();
+}
+
+void CAI_TacticBehavior::ScriptEnableSuppression( bool enable )
+{
+	if ( !enable )
+	{
+		StopSuppression();
+	}
+	else
+	{
+		CAI_BaseNPC *pNPC = GetOuter();
+		if ( pNPC && pNPC->GetEnemy() )
+			StartSuppression( pNPC->GetEnemy()->GetAbsOrigin(), 3.0f );
+	}
+}
+
+void CAI_TacticBehavior::ScriptSetHighGroundPreference( bool prefer )
+{
+	m_bPreferHighGround = prefer;
+}
+
+void CAI_TacticBehavior::ScriptSetPredictiveAccuracy( int accuracy )
+{
+	m_predictiveFire.iPredictiveAccuracy = clamp( accuracy, 0, 100 );
+}
+
+#endif // MAPBASE_VSCRIPT

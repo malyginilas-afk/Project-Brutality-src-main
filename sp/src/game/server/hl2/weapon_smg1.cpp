@@ -535,7 +535,7 @@ void CWeaponSMG1::AKIMBO_FireLeft( void )
 	if ( pPlayer == NULL )
 		return;
 
-		if ( m_iClip1 <= 0 )
+		if ( m_iAkimboClip <= 0 )
 	{
 		WeaponSound( EMPTY );
 		return;
@@ -548,7 +548,7 @@ void CWeaponSMG1::AKIMBO_FireLeft( void )
 
 	m_flNextPrimaryAttack = gpGlobals->curtime + 0.1f;
 
-	m_iClip1--;
+	m_iAkimboClip--;
 
 	m_iPrimaryAttacks++;
 	gamestats->Event_WeaponFired( pPlayer, true, GetClassname() );
@@ -577,7 +577,7 @@ void CWeaponSMG1::AKIMBO_FireRight( void )
 	if ( pPlayer == NULL )
 		return;
 
-	if ( m_iAkimboClip <= 0 )
+	if ( m_iClip1 <= 0 )
 	{
 		// PROJECT BRUTALITY: Refill right-gun clip from reserve ammo (primary ammo type only)
 		int iAmmoType = m_iPrimaryAmmoType.Get();
@@ -585,7 +585,7 @@ void CWeaponSMG1::AKIMBO_FireRight( void )
 		if ( reserve > 0 )
 		{
 			int iRefill = MIN( reserve, GetMaxClip1() );
-			m_iAkimboClip.Set( iRefill );
+			m_iClip1.Set( iRefill );
 			pPlayer->RemoveAmmo( iRefill, iAmmoType );
 		}
 		else
@@ -602,7 +602,7 @@ void CWeaponSMG1::AKIMBO_FireRight( void )
 
 	m_flNextSecondaryAttack = gpGlobals->curtime + 0.1f;
 
-	m_iAkimboClip--;
+	m_iClip1--;
 
 	m_iSecondaryAttacks++;
 	gamestats->Event_WeaponFired( pPlayer, false, GetClassname() );
@@ -662,6 +662,27 @@ void CWeaponSMG1::ToggleZoom( void )
 		if ( pPlayer->SetFOV( this, 20, 0.1f ) )
 		{
 			m_bIsAiming = true;
+		}
+	}
+}
+
+//-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: Force stop ADS
+//-----------------------------------------------------------------------------
+bool CWeaponSMG1::IsADS( void ) const
+{
+	return m_bIsAiming;
+}
+
+void CWeaponSMG1::ForceStopADS( void )
+{
+	if ( m_bIsAiming )
+	{
+		CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
+		if ( pPlayer )
+		{
+			pPlayer->SetFOV( this, 0, 0.0f );
+			m_bIsAiming = false;
 		}
 	}
 }

@@ -52,6 +52,7 @@ class CAI_Enemies;
 class CAI_Squad;
 class CAI_Expresser;
 class CAI_BehaviorBase;
+class CAI_TacticBehavior;
 class CAI_GoalEntity;
 class CAI_Motor;
 class CAI_MoveProbe;
@@ -1351,6 +1352,32 @@ private:
 
 	HSCRIPT				VScriptGetFirstSeenEntity( int nSeenType );
 	HSCRIPT				VScriptGetNextSeenEntity( HSCRIPT hEnt, int nSeenType );
+
+	// ===== PROJECT BRUTALITY: TACTICAL AI WRAPPERS =====
+	void				Script_Tactic_SetGoal( int goalType );
+	int					Script_Tactic_GetGoal();
+	void				Script_Tactic_ForceReplan();
+	void				Script_Tactic_SetAggression( float level );
+	void				Script_Tactic_SetFlankChance( float chance );
+	void				Script_Tactic_SetCoverDesirability( float value );
+	void				Script_Tactic_SetRetreatThreshold( float health );
+	bool				Script_Tactic_IsInCombat();
+	bool				Script_Tactic_IsInCover();
+	float				Script_Tactic_GetHealthRatio();
+	int					Script_Tactic_GetSquadAlive();
+	void				Script_Tactic_SetRole( int role );
+	int					Script_Tactic_GetRole();
+	void				Script_Tactic_IssueSquadOrder( int order );
+	void				Script_Tactic_SetEmotionalState( int emotion );
+	int					Script_Tactic_GetEmotionalState();
+	void				Script_Tactic_SetFearLevel( float level );
+	float				Script_Tactic_GetFearLevel();
+	float				Script_Tactic_DistanceToPlayer();
+	bool				Script_Tactic_HasLOS();
+	bool				Script_Tactic_IsPlayerInCover();
+	void				Script_Tactic_EnableSuppression( bool enable );
+	void				Script_Tactic_SetHighGround( bool prefer );
+	void				Script_Tactic_SetPredictiveAccuracy( int accuracy );
 #endif
 
 	//-----------------------------------------------------

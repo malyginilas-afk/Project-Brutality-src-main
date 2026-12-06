@@ -84,6 +84,8 @@ public:
 	void ToggleZoom( void );
 	void CheckZoomToggle( void );
 	virtual void ToggleADS( void ) { ToggleZoom(); }
+	virtual bool IsADS( void ) const { return m_bIsAiming.Get(); }
+	virtual void ForceStopADS( void );
 
 	// PROJECT BRUTALITY: Akimbo support
 	bool	IsAkimbo( void ) const { return m_bAkimbo; }

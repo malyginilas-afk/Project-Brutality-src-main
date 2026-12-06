@@ -91,6 +91,8 @@ public:
 	bool	IsAiming( void ) const { return m_bIsAiming.Get(); }
 	void	SetAiming( bool bAiming ) { m_bIsAiming.Set( bAiming ); }
 	virtual void ToggleADS( void );
+	virtual bool IsADS( void ) const { return m_bIsAiming.Get(); }
+	virtual void ForceStopADS( void );
 
 	// PROJECT BRUTALITY: Akimbo support
 	CNetworkVar( bool, m_bAkimbo );
@@ -462,6 +464,22 @@ void CWeapon357::ToggleADS( void )
 }
 
 //-----------------------------------------------------------------------------
+// PROJECT BRUTALITY: Force-exit ADS (called on holster/weapon switch)
+//-----------------------------------------------------------------------------
+void CWeapon357::ForceStopADS( void )
+{
+	if ( m_bIsAiming.Get() )
+	{
+		CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
+		if ( pPlayer )
+		{
+			pPlayer->SetFOV( this, 0, 0.0f );
+			m_bIsAiming.Set( false );
+		}
+	}
+}
+
+//-----------------------------------------------------------------------------
 // PROJECT BRUTALITY: Akimbo toggle
 //-----------------------------------------------------------------------------
 void CWeapon357::ToggleAkimbo( void )
@@ -585,7 +603,7 @@ void CWeapon357::AKIMBO_FireLeft( void )
 	if ( !pPlayer )
 		return;
 
-		if ( m_iClip1 <= 0 )
+		if ( m_iAkimboClip <= 0 )
 	{
 		WeaponSound( EMPTY );
 		return;
@@ -599,7 +617,7 @@ void CWeapon357::AKIMBO_FireLeft( void )
 
 	m_flNextPrimaryAttack = gpGlobals->curtime + 0.75;
 
-	m_iClip1--;
+	m_iAkimboClip--;
 
 	m_iPrimaryAttacks++;
 	gamestats->Event_WeaponFired( pPlayer, true, GetClassname() );
@@ -622,7 +640,7 @@ void CWeapon357::AKIMBO_FireRight( void )
 	if ( !pPlayer )
 		return;
 
-	if ( m_iAkimboClip <= 0 )
+	if ( m_iClip1 <= 0 )
 	{
 		// PROJECT BRUTALITY: Refill right-gun clip from reserve ammo (primary ammo type only)
 		int iAmmoType = m_iPrimaryAmmoType.Get();
@@ -630,7 +648,7 @@ void CWeapon357::AKIMBO_FireRight( void )
 		if ( reserve > 0 )
 		{
 			int iRefill = MIN( reserve, GetMaxClip1() );
-			m_iAkimboClip.Set( iRefill );
+			m_iClip1.Set( iRefill );
 			pPlayer->RemoveAmmo( iRefill, iAmmoType );
 		}
 		else
@@ -648,7 +666,7 @@ void CWeapon357::AKIMBO_FireRight( void )
 
 	m_flNextSecondaryAttack = gpGlobals->curtime + 0.75;
 
-	m_iAkimboClip--;
+	m_iClip1--;
 
 	m_iSecondaryAttacks++;
 	gamestats->Event_WeaponFired( pPlayer, false, GetClassname() );

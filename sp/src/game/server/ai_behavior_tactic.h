@@ -337,6 +337,49 @@ public:
 	int GetAssignedRole() const { return m_iAssignedRole; }
 	void SetAssignedRole( int iRole ) { m_iAssignedRole = iRole; }
 
+	// ===== PROJECT BRUTALITY: VSCRIPT BINDINGS =====
+#ifdef MAPBASE_VSCRIPT
+	// Goal control
+	void ScriptSetGoal( int goalType );
+	int ScriptGetCurrentGoal();
+	void ScriptForceReplan();
+	
+	// Aggression/behavior control
+	void ScriptSetAggressionLevel( float level );  // 0-1: passive to hyper-aggressive
+	void ScriptSetFlankChance( float chance );     // 0-1: probability to flank
+	void ScriptSetCoverDesirability( float value ); // 0-1: how much AI wants cover
+	void ScriptSetRetreatThreshold( float health ); // 0-1: health % to retreat
+	
+	// State queries
+	bool ScriptIsInCombat();
+	bool ScriptIsInCover();
+	float ScriptGetHealthRatio();
+	int ScriptGetSquadMembersAlive();
+	
+	// Role management
+	void ScriptSetRole( int role );  // ESquadRole enum
+	int ScriptGetRole();
+	
+	// Commander system
+	void ScriptIssueSquadOrder( int order );  // ESquadOrder enum
+	
+	// Emotion system (metro cops)
+	void ScriptSetEmotionalState( int emotion );  // EEmotionalState enum
+	int ScriptGetEmotionalState();
+	void ScriptSetFearLevel( float level );  // 0-1
+	float ScriptGetFearLevel();
+	
+	// Tactical queries
+	float ScriptDistanceToPlayer();
+	bool ScriptHasLineOfFireToPlayer();
+	bool ScriptIsPlayerInCover();
+	
+	// Advanced control
+	void ScriptEnableSuppression( bool enable );
+	void ScriptSetHighGroundPreference( bool prefer );
+	void ScriptSetPredictiveAccuracy( int accuracy );  // 0-100
+#endif
+
 protected:
 	// Schedule selection per goal
 	virtual int SelectSchedule_TakeCover();

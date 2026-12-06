@@ -45,6 +45,10 @@ extern ConVar sk_npc_dmg_crossbow;
 
 #ifdef MAPBASE
 ConVar weapon_crossbow_new_hit_locations( "weapon_crossbow_new_hit_locations", "1", FCVAR_NONE, "Toggles new crossbow knockback that properly pushes back the correct limbs." );
+
+// PROJECT BRUTALITY: Explosive bolt balance (weaker than SMG1 AR2 grenade: dmg 100 / radius 250)
+ConVar sk_crossbow_explosive_damage( "sk_crossbow_explosive_damage", "60", FCVAR_REPLICATED | FCVAR_CHEAT, "Explosive crossbow bolt blast damage" );
+ConVar sk_crossbow_explosive_radius( "sk_crossbow_explosive_radius", "120", FCVAR_REPLICATED | FCVAR_CHEAT, "Explosive crossbow bolt blast radius" );
 #endif
 
 void TE_StickyBolt( IRecipientFilter& filter, float delay,	Vector vecDirection, const Vector *origin );
@@ -535,15 +539,17 @@ void CCrossbowBolt::DetonateExplosive( void )
 {
 	extern short	g_sModelIndexFireball;
 
+	const float flBlastRadius = sk_crossbow_explosive_radius.GetFloat();
+
 	CPASFilter filter( GetAbsOrigin() );
 
 	te->Explosion( filter, 0.0,
 		&GetAbsOrigin(),
 		g_sModelIndexFireball,
-		2.0,
+		1.2,
 		15,
 		TE_EXPLFLAG_NONE,
-		200,
+		flBlastRadius,
 		m_flDamage );
 
 	Vector vecForward = GetAbsVelocity();
@@ -564,9 +570,9 @@ void CCrossbowBolt::DetonateExplosive( void )
 		UTIL_DecalTrace( &tr, "Scorch" );
 	}
 
-	UTIL_ScreenShake( GetAbsOrigin(), 25.0, 150.0, 1.0, 750, SHAKE_START );
+	UTIL_ScreenShake( GetAbsOrigin(), 15.0, 150.0, 1.0, flBlastRadius * 3.0f, SHAKE_START );
 
-	RadiusDamage( CTakeDamageInfo( this, GetOwnerEntity(), m_flDamage, DMG_BLAST ), GetAbsOrigin(), 200, CLASS_NONE, NULL );
+	RadiusDamage( CTakeDamageInfo( this, GetOwnerEntity(), m_flDamage, DMG_BLAST ), GetAbsOrigin(), flBlastRadius, CLASS_NONE, NULL );
 
 	EmitSound( "Weapon_Crossbow.BoltHitWorld" );
 
@@ -803,9 +809,14 @@ void CWeaponCrossbow::Precache( void )
 //-----------------------------------------------------------------------------
 void CWeaponCrossbow::CycleFireMode( void )
 {
+	CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
+
+	// No bolts at all (empty clip and empty reserve): mode swap must not create ammo
+	if ( m_iClip1 <= 0 && ( !pPlayer || pPlayer->GetAmmoCount( m_iPrimaryAmmoType ) <= 0 ) )
+		return;
+
 	m_iCurrentFireMode.Set( (CrossbowFireMode_t)( ( m_iCurrentFireMode.Get() + 1 ) % 2 ) );
 
-	CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
 	if ( pPlayer )
 	{
 		const char *pszModeNames[] = { "Normal Bolt", "Explosive Bolt" };
@@ -867,7 +878,19 @@ bool CWeaponCrossbow::Reload( void )
 	if ( m_bReloadNoAmmo )
 	{
 		m_bReloadNoAmmo = false;
-		m_iClip1 = GetMaxClip1();
+
+		// Bolt swap only: keep the bolt count unchanged. Never refill the clip for free.
+		if ( m_iClip1 <= 0 )
+		{
+			// Clip empty: fall through to a normal reload that takes a bolt from reserve
+			if ( BaseClass::Reload() )
+			{
+				m_bMustReload = false;
+				return true;
+			}
+			return false;
+		}
+
 		m_bMustReload = false;
 		SendWeaponAnim( ACT_VM_RELOAD );
 		SetWeaponIdleTime( gpGlobals->curtime + SequenceDuration( ACT_VM_RELOAD ) );
@@ -1331,7 +1354,7 @@ void CWeaponCrossbow::FireExplosiveBolt( void )
 	VectorAngles( vecAiming, angAiming );
 
 	CCrossbowBolt *pBolt = CCrossbowBolt::BoltCreate( vecSrc, angAiming, pOwner );
-	pBolt->m_flDamage = sk_plr_dmg_crossbow.GetFloat() * 1.5f;
+	pBolt->m_flDamage = sk_crossbow_explosive_damage.GetFloat();
 	pBolt->SetExplosive( true );
 
 	if ( pOwner->GetWaterLevel() == 3 )

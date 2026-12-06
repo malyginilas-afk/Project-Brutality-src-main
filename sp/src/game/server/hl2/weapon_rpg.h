@@ -255,6 +255,8 @@ public:
 	bool	IsAiming( void ) const { return m_bIsAiming.Get(); }
 	void	SetAiming( bool bAiming ) { m_bIsAiming.Set( bAiming ); }
 	virtual void ToggleADS( void );
+	virtual bool IsADS( void ) const;
+	virtual void ForceStopADS( void );
 
 	CBaseEntity *GetMissile( void ) { return m_hMissile; }
 

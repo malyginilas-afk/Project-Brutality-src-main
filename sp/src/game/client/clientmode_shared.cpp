@@ -13,6 +13,10 @@
 #include "iinput.h"
 #include "view_shared.h"
 #include "iviewrender.h"
+
+#ifdef MAPBASE_VSCRIPT
+#include "vscript_client.h"
+#endif
 #include "hud_basechat.h"
 #include "weapon_selection.h"
 #include <vgui/IVGui.h>
@@ -636,6 +640,19 @@ void ClientModeShared::Update()
 
 		engine->Con_NPrintf( 0, "# Active particle systems: %i", nCount );
 	}
+
+	// PROJECT BRUTALITY: Deactivate slow motion when console is opened
+	static bool bWasConsoleVisible = false;
+	bool bConsoleVisible = engine->Con_IsVisible();
+	if ( bConsoleVisible && !bWasConsoleVisible )
+	{
+		ConVarRef host_timescale( "host_timescale" );
+		if ( host_timescale.IsValid() && host_timescale.GetFloat() < 1.0f )
+		{
+			engine->ServerCmd( "+pb_slowmo\n" ); // toggle off
+		}
+	}
+	bWasConsoleVisible = bConsoleVisible;
 }
 
 #ifdef MAPBASE // From Alien Swarm SDK
