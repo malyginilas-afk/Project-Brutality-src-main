@@ -116,6 +116,8 @@ $Project
 		$File	"ai_behavior_follow.h"
 		$File	"ai_behavior_lead.cpp"
 		$File	"ai_behavior_lead.h"
+		$File	"ai_behavior_tactic.cpp"
+		$File	"ai_behavior_tactic.h"
 		$File	"ai_behavior_rappel.cpp"
 		$File	"ai_behavior_rappel.h"
 		$File	"ai_behavior_standoff.cpp"
