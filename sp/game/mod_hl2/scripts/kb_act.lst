@@ -46,7 +46,7 @@
 "blank"			"=========================="
 "blank"			"#ProjectBrutality_Title"
 "blank"			"=========================="
-"brutal_toggle_slowmo"	"#ProjectBrutality_ToggleSlowmo"
+"+pb_slowmo"	"#ProjectBrutality_ToggleSlowmo"
 "blank"			"=========================="
 "blank"			"#Valve_Communication_Title"
 "blank"			"=========================="

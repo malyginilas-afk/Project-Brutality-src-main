@@ -5,9 +5,6 @@
 	title2		"Brutal Half-Life 2 Mod"
 	type		singleplayer_only
 	icon		"resource/icon"
-	developer	"Project Brutality Team"
-	developer_url	"https://github.com/malyginilas-afk/Project-Brutality-src-main"
-	manual		"https://github.com/malyginilas-afk/Project-Brutality-src-main"
 
 	GameData	"content/mapbase/mapbase_shared/shared_misc/bin/halflife2.fgd"
 	
@@ -19,68 +16,43 @@
 	FileSystem
 	{
 		SteamAppId				243730		// Source SDK Base 2013 Singleplayer
-		
-		//
-		// The code that loads this file automatically does a few things here:
-		//
-		// 1. For each "Game" search path, it adds a "GameBin" path, in <dir>\bin
-		// 2. For each "Game" search path, it adds another "Game" path in front of it with _<langage> at the end.
-		//    For example: c:\hl2\cstrike on a french machine would get a c:\hl2\cstrike_french path added to it.
-		// 3. For the first "Game" search path, it adds a search path called "MOD".
-		// 4. For the first "Game" search path, it adds a search path called "DEFAULT_WRITE_PATH".
-		//
 
 		SearchPaths
 		{
-			// ===== PROJECT BRUTALITY MOD =====
-			// First, mount all user customizations (this is where demos, saves, screenshots, and user content goes)
+			//mod
 			game+mod+mod_write+default_write_path		|gameinfo_path|.
 			gamebin				|gameinfo_path|bin
 
-			// ===== MAPBASE =====
-			// Mapbase content - episodic
+			//mapbase
 			gamebin				|gameinfo_path|content/mapbase/mapbase_episodic/bin
 			game+mod			|gameinfo_path|content/mapbase/mapbase_episodic
 			game+mod			|gameinfo_path|content/mapbase/mapbase_episodic/content/*
-			
-			// Mapbase content - HL2
 			game+mod			|gameinfo_path|content/mapbase/mapbase_hl2
 			game+mod			|gameinfo_path|content/mapbase/mapbase_hl2/content/*
-			
-			// Mapbase shared content
 			game+mod			|gameinfo_path|content/mapbase/mapbase_shared/shared_misc
 			gamebin				|gameinfo_path|content/mapbase/mapbase_shared/shared_misc/bin
 			game+mod			|gameinfo_path|content/mapbase/mapbase_shared/shared_content_v7_0.vpk
 	
-			// ===== SOURCE ENGINE BASE CONTENT =====
-			// Add Episode 2 content
-			game				|all_source_engine_paths|ep2/ep2_pak_dir.vpk
-			
-			// Add Episode 1 content
-			game				|all_source_engine_paths|episodic/ep1_pak_dir.vpk
-			
-			// Add base Half-Life 2 content
-			game				|all_source_engine_paths|hl2/hl2_textures_dir.vpk
-			game				|all_source_engine_paths|hl2/hl2_sound_vo_english_dir.vpk
-			game				|all_source_engine_paths|hl2/hl2_sound_misc_dir.vpk
-			game				|all_source_engine_paths|hl2/hl2_misc_dir.vpk
-			game				|all_source_engine_paths|hl2/hl2_pak_dir.vpk
-	  		
-	  		// Source test and Lost Coast for additional content
-	  		game				|all_source_engine_paths|sourcetest/sourcetest_pak.vpk
-	  		game				|all_source_engine_paths|lostcoast/lostcoast_pak.vpk
-	  		
-	  		// Platform content (always last)
+			//src (names WITHOUT _dir: the engine resolves _dir.vpk itself)
+			game_lv				hl2/hl2_lv.vpk
+			game				|all_source_engine_paths|ep2/ep2_english.vpk
+			game				|all_source_engine_paths|ep2/ep2_pak.vpk
+			game				|all_source_engine_paths|episodic/ep1_english.vpk
+			game				|all_source_engine_paths|episodic/ep1_pak.vpk
+			game				|all_source_engine_paths|hl2/hl2_english.vpk
+			game				|all_source_engine_paths|hl2/hl2_pak.vpk
+			game				|all_source_engine_paths|hl2/hl2_textures.vpk
+			game				|all_source_engine_paths|hl2/hl2_sound_vo_english.vpk
+			game				|all_source_engine_paths|hl2/hl2_sound_misc.vpk
+			game				|all_source_engine_paths|hl2/hl2_misc.vpk
+			game				|all_source_engine_paths|sourcetest/sourcetest_pak.vpk // sourcetest has Lost Coast content
+			game				|all_source_engine_paths|lostcoast/lostcoast_pak.vpk // For those using Hammer with Half-Life 2's bin
 			platform			|all_source_engine_paths|platform/platform_misc.vpk
 
-			// Episodic binaries (for compatibility)
 			gamebin				episodic/bin
 
-			// Add episodic and base HL2 loose files
 			game				|all_source_engine_paths|episodic
 			game				|all_source_engine_paths|hl2
-			
-			// Platform loose files
 			platform			|all_source_engine_paths|platform
 		}
 	}
