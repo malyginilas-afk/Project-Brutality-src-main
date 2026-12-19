@@ -1,0 +1,115 @@
+//=============================================================================
+// PROJECT BRUTALITY - AI ADVANCED FEATURES DEBUG COMMANDS
+//=============================================================================
+
+// ===== ФИЧА 1: JUMPING SYSTEM =====
+
+// Enable/disable jumping
+ai_jump_enabled 1          // 1 = enabled, 0 = disabled
+ai_jump_enabled 0
+
+// Set max jump height (units)
+ai_jump_max_height 72      // Default: 72 units (~6 feet)
+ai_jump_max_height 120     // Higher jump
+
+// Debug jumping (verbose output)
+ai_jump_debug 1            // Shows jump attempts, progress, failures
+ai_jump_debug 0            // Disable debug
+
+// ===== ФИЧА 2: PHYSICS PROPS AS COVER =====
+
+// Enable/disable physics cover
+ai_physics_cover_enabled 1          // 1 = enabled, 0 = disabled
+ai_physics_cover_enabled 0
+
+// Max mass of physics prop to use as cover (kg)
+ai_physics_cover_mass_limit 100     // Default: 100 kg (light props)
+ai_physics_cover_mass_limit 200     // Allow heavier props
+
+// Sphere trace radius for finding cover props
+ai_physics_cover_radius 256         // Default: 256 units
+ai_physics_cover_radius 512         // Search further
+
+// Cooldown before reusing same prop
+ai_physics_cover_cooldown 5         // Default: 5 seconds
+ai_physics_cover_cooldown 2         // Reuse props faster
+
+// Debug physics cover
+ai_physics_cover_debug 1            // Shows prop searches, tip attempts
+ai_physics_cover_debug 0            // Disable debug
+
+// ===== ФИЧА 3: DYNAMIC COVER (bypass HL2 hints) =====
+
+// Enable/disable dynamic cover
+ai_dynamic_cover_enabled 1          // 1 = enabled, 0 = disabled
+ai_dynamic_cover_enabled 0
+
+// Time interval for cover reevaluation (seconds)
+ai_cover_reselect_interval 3        // Default: 3 seconds
+ai_cover_reselect_interval 1        // Reevaluate frequently
+
+// Map blacklist (prefixes separated by comma, no spaces)
+ai_cover_map_blacklist "d1_,d2_,d3_"    // Default: HL2 campaign maps
+ai_cover_map_blacklist ""                // Clear blacklist (enable on all maps)
+ai_cover_map_blacklist "dm_"             // Only enable on custom maps
+
+// Debug dynamic cover
+ai_dynamic_cover_debug 1            // Shows reevaluation, bypass attempts
+ai_dynamic_cover_debug 0            // Disable debug
+
+// ===== COMBINED DEBUG SESSION =====
+
+// Enable all features with full debug output
+ai_jump_enabled 1
+ai_jump_debug 1
+ai_physics_cover_enabled 1
+ai_physics_cover_debug 1
+ai_dynamic_cover_enabled 1
+ai_dynamic_cover_debug 1
+ai_tactic_debug 1               // Also enable main tactic system debug
+
+// Disable all features
+ai_jump_enabled 0
+ai_physics_cover_enabled 0
+ai_dynamic_cover_enabled 0
+ai_jump_debug 0
+ai_physics_cover_debug 0
+ai_dynamic_cover_debug 0
+
+// ===== TEST SEQUENCE =====
+
+// 1. Load map
+map d1_canals_01
+
+// 2. Enable all with debug
+ai_jump_enabled 1; ai_jump_debug 1; ai_physics_cover_enabled 1; ai_physics_cover_debug 1; ai_dynamic_cover_enabled 1; ai_dynamic_cover_debug 1; ai_tactic_debug 1
+
+// 3. Spawn NPC (example)
+npc_create npc_combine_s
+
+// 4. Watch console for:
+//    [JUMP] messages
+//    [COVER] messages
+//    [DYNAMIC_COVER] messages
+
+// 5. Adjust tuning
+ai_jump_max_height 100       // Try different heights
+ai_physics_cover_radius 300  // Adjust search radius
+ai_cover_reselect_interval 2 // Change reevaluation rate
+
+// ===== OUTPUT EXAMPLES =====
+
+/*
+[JUMP] NPC npc_combine_s: attempting jump
+[COVER] NPC npc_combine_s: found physics prop at <256, 128, 64>
+[DYNAMIC_COVER] NPC npc_combine_s: bypassing static cover hints
+[DYNAMIC_COVER] NPC npc_combine_s: forced reevaluation
+*/
+
+// ===== NOTES =====
+
+// - All ConVars use FCVAR_CHEAT flag (requires sv_cheats 1)
+// - Debug messages use DevMsg() - visible in console when debug=1
+// - Performance impact minimal due to cooldown timers (m_flNextCheckTime)
+// - Physics cover requires prop mass < limit AND bounding box >= 50x50x50
+// - Dynamic cover blacklist applies by map name prefix matching

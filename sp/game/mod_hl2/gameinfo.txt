@@ -1,0 +1,59 @@
+"GameInfo"
+{
+	game 		"Project Brutality"
+	title 		"PROJECT BRUTALITY"
+	title2		"Brutal Half-Life 2 Mod"
+	type		singleplayer_only
+	icon		"resource/icon"
+
+	GameData	"content/mapbase/mapbase_shared/shared_misc/bin/halflife2.fgd"
+	
+	//param
+	nodifficulty	0
+	hasportals	0
+	use_legacy_flashlight 0
+
+	FileSystem
+	{
+		SteamAppId				243730		// Source SDK Base 2013 Singleplayer
+
+		SearchPaths
+		{
+			//mod
+			game+mod+mod_write+default_write_path		|gameinfo_path|.
+			gamebin				|gameinfo_path|bin
+
+			//mapbase
+			gamebin				|gameinfo_path|content/mapbase/mapbase_episodic/bin
+			game+mod			|gameinfo_path|content/mapbase/mapbase_episodic
+			game+mod			|gameinfo_path|content/mapbase/mapbase_episodic/content/*
+			game+mod			|gameinfo_path|content/mapbase/mapbase_hl2
+			game+mod			|gameinfo_path|content/mapbase/mapbase_hl2/content/*
+			game+mod			|gameinfo_path|content/mapbase/mapbase_shared/shared_misc
+			gamebin				|gameinfo_path|content/mapbase/mapbase_shared/shared_misc/bin
+			game+mod			|gameinfo_path|content/mapbase/mapbase_shared/shared_content_v7_0.vpk
+	
+			//src (names WITHOUT _dir: the engine resolves _dir.vpk itself)
+			game_lv				hl2/hl2_lv.vpk
+			game				|all_source_engine_paths|ep2/ep2_english.vpk
+			game				|all_source_engine_paths|ep2/ep2_pak.vpk
+			game				|all_source_engine_paths|episodic/ep1_english.vpk
+			game				|all_source_engine_paths|episodic/ep1_pak.vpk
+			game				|all_source_engine_paths|hl2/hl2_english.vpk
+			game				|all_source_engine_paths|hl2/hl2_pak.vpk
+			game				|all_source_engine_paths|hl2/hl2_textures.vpk
+			game				|all_source_engine_paths|hl2/hl2_sound_vo_english.vpk
+			game				|all_source_engine_paths|hl2/hl2_sound_misc.vpk
+			game				|all_source_engine_paths|hl2/hl2_misc.vpk
+			game				|all_source_engine_paths|sourcetest/sourcetest_pak.vpk // sourcetest has Lost Coast content
+			game				|all_source_engine_paths|lostcoast/lostcoast_pak.vpk // For those using Hammer with Half-Life 2's bin
+			platform			|all_source_engine_paths|platform/platform_misc.vpk
+
+			gamebin				episodic/bin
+
+			game				|all_source_engine_paths|episodic
+			game				|all_source_engine_paths|hl2
+			platform			|all_source_engine_paths|platform
+		}
+	}
+}
