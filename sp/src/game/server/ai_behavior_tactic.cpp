@@ -86,9 +86,7 @@ CAI_TacticBehavior::CAI_TacticBehavior( CAI_BaseNPC *pOuter ) : BaseClass( pOute
 	m_vecLastSoundPos = vec3_origin;
 	
 	// 8. MEDIC ROLE
-	m_pInjuredAlly = NULL;
-	m_bHelpingAlly = false;
-	m_flHelpStartTime = 0;
+
 	
 	// 9. RETREAT ROUTES
 	m_retreatRoute.waypoints.Purge();
@@ -312,7 +310,21 @@ void CAI_TacticBehavior::GatherConditions()
 	{
 		ContinueSuppression();
 	}
-	
+
+	// Communication with squad: report player position and own damage state
+	CommunicatePosition();
+	CommunicateDamage();
+
+	// React to heard sounds if any
+	if ( GetOuter()->HasCondition( COND_HEAR_COMBAT ) )
+	{
+		CSound *pSound = GetOuter()->GetBestSound( SOUND_COMBAT );
+		if ( !pSound )
+			pSound = GetOuter()->GetBestSound( SOUND_DANGER );
+		if ( pSound )
+			OnHeardSound( SOUND_REACT_GUNFIRE_NEAR, pSound->GetSoundOrigin() );
+	}
+
 	// Adjust fire trajectory for prediction
 	AdjustFireTrajectory();
 }
@@ -389,16 +401,13 @@ void CAI_TacticBehavior::BuildTaskList()
 		UpdateAmmoLevel();
 		ManageAmmoUsage();
 		CoordinateReloading();
+		CoordinateAltFireRole();
 		
 		// ===== NEW: SQUAD COORDINATION & PLAYER ADAPTATION =====
 		CoordinateWithSquad();
+		AnalyzePlayerBehavior();
 		AdaptToPlayerBehavior();
 		AdaptToPlayerStyle();
-		
-		if (CanHelpAlly())
-		{
-			CheckForInjuredAllies();
-		}
 		
 		FindHighGroundPosition(NULL);
 		CalculateFlankPositions();
@@ -468,28 +477,13 @@ void CAI_TacticBehavior::BuildTaskList()
 				DevMsg( "  -> Task: REPOSITION (2.0s)\n" );
 		}
 		
-		// ===== NEW: HELP INJURED ALLY =====
-		if (CanHelpAlly() && m_pInjuredAlly && m_pInjuredAlly->IsAlive())
-		{
-			float flInjuredHealth = (float)m_pInjuredAlly->GetHealth() / m_pInjuredAlly->GetMaxHealth();
-			if (flInjuredHealth < 0.4f)
-			{
-				TacticTaskNode task = {0};
-				task.task = TASK_REPOSITION;
-				task.startTime = gpGlobals->curtime;
-				task.duration = 3.0f;
-				m_taskList.AddToTail( task );
-				if ( ai_tactic_debug.GetBool() )
-					DevMsg( "  -> Task: HELP_ALLY (health: %.0f%%) (3.0s)\n", flInjuredHealth * 100 );
-			}
-		}
-		
 		// ===== NEW: HOLD CHOKEPOINT =====
 		if (IsChokepointSafe())
 		{
 			Vector vecChoke;
 			if (FindChokepoint(&vecChoke))
 			{
+				HoldChokepoint();
 				TacticTaskNode task = {0};
 				task.task = TASK_REPOSITION;
 				task.startTime = gpGlobals->curtime;
@@ -570,7 +564,6 @@ void CAI_TacticBehavior::BuildTaskList()
 				if ( ai_tactic_debug.GetBool() )
 					DevMsg( "  -> Task: POSITION (support) (2.0s)\n" );
 			}
-			
 			// Always add aggressive hunt task to push forward
 			TacticTaskNode huntTask = {0};
 			huntTask.task = TASK_HUNT;
@@ -679,7 +672,7 @@ void CAI_TacticBehavior::CoordinateWithSquad()
 	
 	// Get this NPC's assigned role from squad
 	int iAssignedRole = pSquad->GetMemberRole( pNPC );
-	if ( iAssignedRole >= ROLE_SOLO && iAssignedRole <= ROLE_EXPLOSIVES )
+	if ( iAssignedRole >= ROLE_SOLO && iAssignedRole <= ROLE_RESERVE )
 	{
 		m_currentRole = (ESquadRole)iAssignedRole;
 	}
@@ -691,7 +684,7 @@ void CAI_TacticBehavior::CoordinateWithSquad()
 	// Debug output
 	if ( ai_tactic_debug.GetBool() )
 	{
-		const char *roleNames[] = { "SOLO", "SUPPRESSOR", "FLANKER", "RESERVE", "RETREATING", "MEDIC", "SNIPER", "EXPLOSIVES" };
+		const char *roleNames[] = { "SOLO", "SUPPRESSOR", "FLANKER", "RESERVE" };
 		const char *rankNames[] = { "GRUNT", "SERGEANT", "COMMANDER" };
 		DevMsg( "[SQUAD_COORD] NPC %s rank: %s role: %s (alive: %d)\n",
 			pNPC->GetDebugName(), rankNames[m_eSquadRank], roleNames[m_currentRole], aliveCount );
@@ -983,6 +976,15 @@ ETacticGoal CAI_TacticBehavior::SelectGoal( void )
 		return TACTIC_GOAL_RETREAT;
 	}
 
+	// Height advantage: NPC standing above the player - hold position and suppress
+	if ( m_flHeightAdvantage > 100.0f && m_tacticState.m_bPlayerSeen && HasLineOfFireToPlayer() )
+	{
+		if ( ai_tactic_debug.GetBool() )
+			DevMsg( "[SELECT_GOAL] NPC %s: height advantage (%.0f units), holding and suppressing\n",
+				GetOuter()->GetDebugName(), m_flHeightAdvantage );
+		return TACTIC_GOAL_SUPPRESS;
+	}
+
 	// Execute current task from task list
 	if ( m_taskList.Count() > 0 )
 	{
@@ -1140,33 +1142,47 @@ int CAI_TacticBehavior::SelectSchedule_TakeCover()
 int CAI_TacticBehavior::SelectSchedule_Flank()
 {
 	Vector vecFlankPos;
-	if ( FindFlankPosition( &vecFlankPos ) )
+
+	// Prefer cached flank positions (calculated by CalculateFlankPositions in BuildTaskList)
+	if ( !GetAvailableFlankPosition( &vecFlankPos ) )
 	{
-		if ( ai_tactic_debug.GetBool() )
-			DevMsg( "[FLANK] NPC %s moving to flank (%.0f %.0f)\n", 
-				GetOuter()->GetDebugName(), vecFlankPos.x, vecFlankPos.y );
-		
-		GetOuter()->GetNavigator()->SetGoal( vecFlankPos );
-		return SCHED_TAKE_COVER_FROM_ENEMY;
+		// Fallback to on-the-fly calculation
+		if ( !FindFlankPosition( &vecFlankPos ) )
+		{
+			if ( ai_tactic_debug.GetBool() )
+				DevMsg( "[FLANK] NPC %s: no flank position\n", GetOuter()->GetDebugName() );
+			return SCHED_RANGE_ATTACK1;
+		}
 	}
-	
+
 	if ( ai_tactic_debug.GetBool() )
-		DevMsg( "[FLANK] NPC %s: no flank position\n", GetOuter()->GetDebugName() );
+		DevMsg( "[FLANK] NPC %s moving to flank (%.0f %.0f)\n", 
+			GetOuter()->GetDebugName(), vecFlankPos.x, vecFlankPos.y );
 	
-	return SCHED_RANGE_ATTACK1;
+	GetOuter()->GetNavigator()->SetGoal( vecFlankPos );
+	return SCHED_TAKE_COVER_FROM_ENEMY;
 }
 
 int CAI_TacticBehavior::SelectSchedule_Retreat()
 {
 	Vector vecRetreatPos;
-	if ( FindRetreatPosition( &vecRetreatPos ) )
+
+	// Prefer precomputed retreat route if available
+	if ( m_retreatRoute.waypoints.Count() > 0 )
 	{
-		AI_NavGoal_t goal( vecRetreatPos );
-		goal.tolerance = 64.0f;
-		goal.activity = ACT_RUN;
-		if ( GetOuter()->GetNavigator()->SetGoal( goal ) )
-			return SCHED_RUN_FROM_ENEMY;
+		vecRetreatPos = GetNextRetreatWaypoint();
 	}
+	else if ( !FindRetreatPosition( &vecRetreatPos ) )
+	{
+		return SCHED_RUN_FROM_ENEMY;
+	}
+
+	AI_NavGoal_t goal( vecRetreatPos );
+	goal.tolerance = 64.0f;
+	goal.activity = ACT_RUN;
+	if ( GetOuter()->GetNavigator()->SetGoal( goal ) )
+		return SCHED_RUN_FROM_ENEMY;
+
 	return SCHED_RUN_FROM_ENEMY;
 }
 
@@ -1235,7 +1251,17 @@ int CAI_TacticBehavior::SelectSchedule_Suppress()
 			
 			if ( !bAlliesNearby && flDistToPlayer >= 300.0f )
 			{
+				// CalculateAltFireChance returns 0-1 fraction for dynamic use,
+				// or 0 if cooldown/not specialist. GetAltFireChance is flat percent.
 				float flAltFireChance = GetAltFireChance();
+				
+				// For dynamic chance (npc_metropolice + SMG1 specialist), prefer CalculateAltFireChance
+				float flDynamicChance = CalculateAltFireChance();
+				if ( flDynamicChance > 0.0f )
+				{
+					flAltFireChance = flDynamicChance * 100.0f;  // convert 0-1 to 0-100
+				}
+				
 				float flRoll = RandomFloat(0, 100.0f);
 				
 				if ( ai_tactic_debug.GetBool() )
@@ -1311,12 +1337,26 @@ int CAI_TacticBehavior::SelectSchedule_Grenade()
 	// Check emotion-based probability of throwing grenade
 	bool bIsMetroPolice = FClassnameIs( pNPC, "npc_metropolice" );
 	
-	float flGrenadeChance = GetAltFireChance();
-	float flRoll = RandomFloat(0, 100.0f);
+	// Both use 0-1 fraction for consistent comparison
+	float flGrenadeChance;
+	float flRoll;
 	
-	// For combine: flat 30% base chance (no emotions)
-	if ( !bIsMetroPolice )
-		flGrenadeChance = 30.0f;
+	if ( bIsMetroPolice )
+	{
+		// Metro police: use emotion-based percent converted to 0-1
+		flGrenadeChance = GetAltFireChance() / 100.0f;
+		float flDynamicChance = CalculateAltFireChance();
+		if ( flDynamicChance > 0.0f )
+			flGrenadeChance = MAX( flGrenadeChance, flDynamicChance );
+		
+		flRoll = RandomFloat(0, 1.0f);
+	}
+	else
+	{
+		// Combine: use m_flGrenadeChance (managed by ManageAmmoUsage: CRITICAL=90%, LOW=50%, else=60%)
+		flGrenadeChance = m_flGrenadeChance;
+		flRoll = RandomFloat(0, 1.0f);
+	}
 	
 	if ( ai_tactic_debug.GetBool() )
 		DevMsg( "[GRENADE] NPC %s (%s): emotion chance=%.1f%% roll=%.1f distance=%.0f\n", 
@@ -1384,11 +1424,6 @@ int CAI_TacticBehavior::SelectSchedule_Grenade()
 //-----------------------------------------------------------------------------
 // Schedule translation
 //-----------------------------------------------------------------------------
-
-int CAI_TacticBehavior::TranslateSchedule( int scheduleType )
-{
-	return BaseClass::TranslateSchedule( scheduleType );
-}
 
 void CAI_TacticBehavior::BuildScheduleTestBits()
 {
@@ -2108,6 +2143,7 @@ bool CAI_TacticBehavior::FindHighGroundPosition(Vector *pResultPos)
 		return true;
 	}
 
+	m_flHeightAdvantage = 0.0f;
 	return false;
 }
 
@@ -2297,10 +2333,7 @@ Vector CAI_TacticBehavior::PredictPlayerPosition(float flTimeAhead)
 		return vec3_origin;
 
 	Vector vecPlayerPos = pPlayer->GetAbsOrigin();
-	
-	static Vector vecLastPos = vec3_origin;
-	Vector vecVelocity = vecPlayerPos - vecLastPos;
-	vecLastPos = vecPlayerPos;
+	Vector vecVelocity = pPlayer->GetSmoothedVelocity();
 
 	Vector vecPredictedPos = vecPlayerPos + (vecVelocity * flTimeAhead);
 
@@ -2320,8 +2353,15 @@ void CAI_TacticBehavior::AdjustFireTrajectory()
 	if (m_predictiveFire.iPredictiveAccuracy < 100)
 		m_predictiveFire.iPredictiveAccuracy += 2;
 
-	float flPredictionTime = 0.5f;
-	Vector vecTargetPos = PredictPlayerPosition(flPredictionTime);
+	CBaseEntity *pPlayer = GetOuter()->GetEnemy();
+	if (!pPlayer)
+		return;
+
+	Vector vecTargetPos = PredictPlayerPosition(0.5f);
+
+	// Guard: vecTargetPos must be finite and non-zero before passing to SetHeadDirection
+	if (!vecTargetPos.IsValid() || vecTargetPos == vec3_origin)
+		return;
 
 	GetOuter()->SetHeadDirection(vecTargetPos, 0.1f);
 }
@@ -2385,7 +2425,6 @@ void CAI_TacticBehavior::ReactToSound()
 		break;
 
 	case SOUND_REACT_ALLY_SCREAM:
-		m_pInjuredAlly = NULL;
 		if (ai_tactic_debug.GetBool())
 			DevMsg("[REACT] NPC %s: ally screaming! Finding them\n",
 				GetOuter()->GetDebugName());
@@ -2401,74 +2440,6 @@ void CAI_TacticBehavior::ReactToSound()
 		GetOuter()->AddLookTarget(m_vecLastSoundPos, 1.0f, 2.0f);
 		break;
 	}
-}
-
-// ========================================
-// 8. ПОМОЩЬ РАНЕНОМУ (MEDIC)
-// ========================================
-
-void CAI_TacticBehavior::CheckForInjuredAllies()
-{
-	CAI_Squad *pSquad = GetOuter()->GetSquad();
-	if (!pSquad)
-		return;
-
-	float flClosestInjuredDist = 999999;
-	CAI_BaseNPC *pClosestInjured = NULL;
-
-	AISquadIter_t iter;
-	CAI_BaseNPC *pMember = pSquad->GetFirstMember(&iter);
-	while (pMember)
-	{
-		if (!pMember->IsAlive() || pMember == GetOuter())
-		{
-			pMember = pSquad->GetNextMember(&iter);
-			continue;
-		}
-
-		if (pMember->GetHealth() < pMember->GetMaxHealth() * 0.5f)
-		{
-			float flDist = (pMember->GetAbsOrigin() - GetOuter()->GetAbsOrigin()).Length();
-			
-			if (flDist < flClosestInjuredDist && flDist < 500)
-			{
-				flClosestInjuredDist = flDist;
-				pClosestInjured = pMember;
-			}
-		}
-
-		pMember = pSquad->GetNextMember(&iter);
-	}
-
-	m_pInjuredAlly = pClosestInjured;
-}
-
-void CAI_TacticBehavior::MoveTowardInjuredAlly()
-{
-	if (!m_pInjuredAlly || !m_pInjuredAlly->IsAlive())
-		return;
-
-	m_bHelpingAlly = true;
-	m_flHelpStartTime = gpGlobals->curtime;
-
-	GetOuter()->SetHeadDirection(m_pInjuredAlly->GetAbsOrigin(), 0.1f);
-
-	if (ai_tactic_debug.GetBool())
-		DevMsg("[MEDIC] NPC %s: moving to help %s (health: %.0f%%)\n",
-			GetOuter()->GetDebugName(),
-			m_pInjuredAlly->GetDebugName(),
-			(float)m_pInjuredAlly->GetHealth() / m_pInjuredAlly->GetMaxHealth() * 100);
-}
-
-bool CAI_TacticBehavior::CanHelpAlly()
-{
-	if (!m_pInjuredAlly)
-		return false;
-
-	if (m_eSquadRank != RANK_SERGEANT && m_eSquadRank != RANK_COMMANDER)
-		return false;
-
-	return true;
 }
 
 // ========================================
@@ -2639,8 +2610,11 @@ void CAI_TacticBehavior::EmitSquadOrder(ESquadOrder eOrder)
 	{
 		if (pMember != GetOuter())
 		{
-			// TODO: Implement order passing to squad members
-			// pMember->OnReceiveOrder(eOrder);
+			CAI_TacticBehavior *pTactic = NULL;
+			if (pMember->GetBehavior(&pTactic) && pTactic)
+			{
+				pTactic->ReceiveSquadOrder(eOrder);
+			}
 		}
 		pMember = pSquad->GetNextMember(&iter);
 	}
@@ -3145,7 +3119,7 @@ int CAI_TacticBehavior::ScriptGetSquadMembersAlive()
 
 void CAI_TacticBehavior::ScriptSetRole( int role )
 {
-	if ( role < ROLE_SOLO || role > ROLE_EXPLOSIVES )
+	if ( role < ROLE_SOLO || role > ROLE_RESERVE )
 		return;
 	m_currentRole = (ESquadRole)role;
 	m_iAssignedRole = role;

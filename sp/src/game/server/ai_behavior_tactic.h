@@ -125,10 +125,6 @@ enum ESquadRole
 	ROLE_SUPPRESSOR,       // Provides covering fire
 	ROLE_FLANKER,          // Moves to side/rear
 	ROLE_RESERVE,          // Holds position, waits for opening
-	ROLE_RETREATING,       // Falls back
-	ROLE_MEDIC,            // Helps injured allies
-	ROLE_SNIPER,           // Long-range fire
-	ROLE_EXPLOSIVES,       // Grenade specialist
 };
 
 //-----------------------------------------------------------------------------
@@ -282,7 +278,6 @@ public:
 	virtual void BeginScheduleSelection() OVERRIDE;
 	virtual void EndScheduleSelection() OVERRIDE;
 	virtual int SelectSchedule() OVERRIDE;						// map goal -> schedule
-	virtual int TranslateSchedule( int scheduleType ) OVERRIDE;
 	virtual void BuildScheduleTestBits() OVERRIDE;
 
 	// Dynamic replanning: called when current plan becomes invalid
@@ -480,14 +475,6 @@ private:
 	Vector m_vecLastSoundPos;
 	void OnHeardSound(int iSoundType, Vector vecSoundPos);
 	void ReactToSound();
-	
-	// 8. MEDIC ROLE
-	CAI_BaseNPC *m_pInjuredAlly;
-	bool m_bHelpingAlly;
-	float m_flHelpStartTime;
-	void CheckForInjuredAllies();
-	void MoveTowardInjuredAlly();
-	bool CanHelpAlly();
 	
 	// 9. RETREAT ROUTES
 	RetreatRoute m_retreatRoute;
